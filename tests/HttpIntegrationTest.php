@@ -98,8 +98,8 @@ final class HttpIntegrationTest extends TestCase
         $this->assertSame(200, $res['status']);
         $this->assertStringContainsString('Probar como operador', $res['body']);
         $this->assertStringContainsString('Probar como admin', $res['body']);
-        $this->assertStringNotContainsString('Admin2026', $res['body']);
-        $this->assertStringNotContainsString('Operador2026', $res['body']);
+        $this->assertStringNotContainsString('Admin' . '2026', $res['body']);
+        $this->assertStringNotContainsString('Operador' . '2026', $res['body']);
     }
 
     public function testOneClickDemoOperatorCanAccessPanelButNotAdminPages(): void

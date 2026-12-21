@@ -40,7 +40,7 @@ Entregar la base navegable y responsiva del proyecto con SQLite PDO, autenticaci
    ```bash
    php -S 127.0.0.1:8000 -t public
    ```
-6. Abrir `http://127.0.0.1:8000` en el navegador. Credenciales demo para `http://127.0.0.1:8000/login.php`: `admin / Admin2026!`, `operador2 / Operador2026!`, `operador3 / Operador2026!`.
+6. Abrir `http://127.0.0.1:8000` en el navegador y usar las cuentas demo configuradas en el entorno local (`admin`, `operador2`, `operador3`; contraseñas omitidas del repositorio).
 
 ## 4. Modelo de datos y cambios en esta revisión
 
@@ -62,7 +62,7 @@ Verificación ejecutada en servidor local PHP (`http://127.0.0.1:8000`) con base
 | R1-03 | Pulsar **Tomar turno** en Asesoría Académica y recargar `/ticket.php?id=7` | Emite `ASE-003` en estado `Pendiente` y persiste al recargar | Redirigió a `/ticket.php?id=7` con `ASE-003` y conservó el folio tras recargar | `docs/bocetos/ticket-escritorio.png`, `docs/bocetos/ticket-celular.png` | Aprobada |
 | R1-04 | Abrir `/ticket.php?id=9999` (negativa) | Responde código HTTP `404` y mensaje `El turno no existe` | HTTP `404` con aviso `El turno no existe` y botón al kiosco | Respuesta HTTP verificada | Aprobada |
 | R1-05 | Abrir `/panel.php` sin sesión y probar login con contraseña incorrecta (negativa) | Redirige a `/login.php` y muestra `Usuario o contraseña incorrectos` | Redirigió a `login.php`; clave errónea mostró el error genérico | `docs/bocetos/login-error.png` | Aprobada |
-| R1-06 | Iniciar sesión con `admin / Admin2026!` y revisar `/panel.php` | Accede al panel y lista `7 en fila` (`ASE-001`..`ASE-003`) | Sesión iniciada en Ventanilla 1; cola muestra los 7 turnos en orden | `docs/bocetos/panel-escritorio.png`, `docs/bocetos/panel-celular.png` | Aprobada |
+| R1-06 | Iniciar sesión con la cuenta `admin` de pruebas y revisar `/panel.php` | Accede al panel y lista `7 en fila` (`ASE-001`..`ASE-003`) | Sesión iniciada en Ventanilla 1; cola muestra los 7 turnos en orden | `docs/bocetos/panel-escritorio.png`, `docs/bocetos/panel-celular.png` | Aprobada |
 | R1-07 | Abrir `/pantalla.php` y probar `POST /index.php` sin CSRF (negativa) | Pantalla muestra `Sin llamados por ahora` y espera; POST sin CSRF da `403` | `pantalla.php` mostró `7 personas en espera` (`ASE: 3, BEC: 1, CON: 2, INS: 1`); POST sin CSRF devolvió `403` | `docs/bocetos/pantalla-escritorio.png`, `docs/bocetos/pantalla-celular.png` | Aprobada |
 
 ### Capturas de interfaz en `docs/bocetos/`
@@ -107,6 +107,6 @@ Verificación ejecutada en servidor local PHP (`http://127.0.0.1:8000`) con base
 1. **GitHub y estructura (1 min — Daniel):** mostrar ramas `master`, `develop`, `feature/*`, los 5 Issues cerrados y los PRs revisados (`#16`–`#20`), además de `database/schema.sql` y `storage/` ignorada.
 2. **Arranque limpio (30 s — Daniel):** correr `php scripts/init-db.php --demo` y `php -S 127.0.0.1:8000 -t public`.
 3. **Kiosco y emisión real de folios (1 min — Emilio):** abrir `http://127.0.0.1:8000`, pedir dos turnos de distintos servicios, mostrar los folios consecutivos en `ticket.php` y recargar la página para comprobar persistencia. Probar `ticket.php?id=999` (404).
-4. **Seguridad y login (1 min — Carmen):** intentar abrir `panel.php` sin sesión (redirige a `login.php`), probar contraseña inválida y luego iniciar sesión con `admin / Admin2026!`.
+4. **Seguridad y login (1 min, Carmen):** intentar abrir `panel.php` sin sesión (redirige a `login.php`), probar contraseña inválida y luego iniciar sesión con una cuenta de pruebas local.
 5. **Panel del operador y estados (1 min — Ana):** mostrar la cola ordenada con los folios recién emitidos junto a los demo y explicar el diagrama de estados en `docs/estados-y-numeracion.md`.
 6. **Pantalla pública y responsividad (1 min — David):** abrir `pantalla.php` para mostrar el conteo actualizado por servicio (y `?demo=mixto` para mostrar cómo se ven los llamados en sala), más vista móvil/escritorio.
