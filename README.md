@@ -2,6 +2,8 @@
 
 Sistema web de gestión de turnos para ventanillas y módulos de atención escolar (edición portafolio de la práctica final de Aplicaciones de Internet, UG DICIS).
 
+**Demo en producción:** [`https://filacero-demo.vercel.app`](https://filacero-demo.vercel.app) (`GET /health`: [`/health`](https://filacero-demo.vercel.app/health))
+
 ## Qué resuelve
 
 En ventanillas de atención o asesorías, la gente suele amontonarse porque no sabe a quién le toca ni cuántas personas faltan. **FilaCero** ordena la fila en cuatro vistas principales:
@@ -13,7 +15,7 @@ En ventanillas de atención o asesorías, la gente suele amontonarse porque no s
 
 ## Capturas
 
-Capturas tomadas en `1440x900` (escritorio) y `375x812` (móvil) contra la preview de `develop` en Vercel (`ticket` tomado en entorno local con Docker mientras se aplica la migración `003_ticket_token.sql` en Neon).
+Capturas tomadas en `1440x900` (escritorio) y `375x812` (móvil) contra producción (`https://filacero-demo.vercel.app`), con jornada demo generada automáticamente.
 
 | Vista | Escritorio (1440x900) | Móvil (375x812) |
 |---|---|---|
@@ -29,10 +31,10 @@ Capturas tomadas en `1440x900` (escritorio) y `375x812` (móvil) contra la previ
 
 - **Backend:** PHP 8.3+ (probado en PHP 8.5) con PDO PostgreSQL (`pdo_pgsql`) y `chillerlan/php-qrcode` para generar códigos QR en SVG sin servicios externos.
 - **Frontend:** Tailwind CSS 4 compilado a `public/assets/css/app.css` con `source(none)` y `@source` explícitos para builds deterministas (el job `css-freshness` en CI verifica que el archivo esté al día), fuentes **Plus Jakarta Sans** (`400` a `800`) alojadas localmente en formato `woff2` bajo licencia OFL, favicon SVG inline y cero dependencias de CDN.
-- **Base de datos:** PostgreSQL (Neon en Vercel, `postgres:17-alpine` en local y CI). Migraciones SQL versionadas en `database/migrations/` con runner idempotente en `scripts/migrate.php`.
+- **Base de datos:** PostgreSQL (Neon en Vercel, `postgres:17-alpine` en local y CI). Migraciones SQL versionadas en `database/migrations/` con runner idempotente en `scripts/migrate.php` y ejecución automática al arrancar cada instancia (transacción con `pg_advisory_xact_lock` y caché en memoria).
 - **Sesiones:** almacenadas en PostgreSQL (`php_sessions`) con `PgSessionHandler` (`SessionHandlerInterface`), compatible con ejecución serverless.
-- **Hosting:** Vercel (`vercel-php@0.9.0`, región `iad1`) con controlador frontal en `api/index.php` y allowlist explícita de rutas. `/health` valida la conexión a base de datos sin exponer datos internos.
-- **Pruebas y CI:** PHPUnit 11 (28 pruebas, 165 aserciones), PHPStan nivel 5, `php -l`, `tests/smoke.php` y verificación de CSS compilado en GitHub Actions contra PostgreSQL 17.
+- **Hosting y datos demo:** Vercel (`vercel-php@0.9.0`, región `iad1`) con controlador frontal en `api/index.php` y allowlist explícita de rutas. `/health` valida la conexión a base de datos sin exponer datos internos. Un cron diario en `vercel.json` (`0 15 * * *` UTC, 09:00 `America/Mexico_City`) llama a `/cron-demo` con `CRON_SECRET` para reiniciar y generar una jornada realista del día; si el día aún no tiene turnos al abrir kiosco o métricas, se genera una sola vez con el mismo candado.
+- **Pruebas y CI:** PHPUnit 11 (36 pruebas, 451 aserciones), PHPStan nivel 5, `php -l`, `tests/smoke.php` y verificación de CSS compilado en GitHub Actions contra PostgreSQL 17.
 
 ## Cómo correrlo en local con Docker
 
@@ -78,6 +80,7 @@ docker compose exec app composer analyse
 | `DATABASE_URL` | Cadena de conexión PostgreSQL con pooler y SSL para la aplicación |
 | `DATABASE_URL_UNPOOLED` | Conexión directa opcional para correr `scripts/migrate.php` |
 | `APP_TZ` | Zona horaria (por defecto `America/Mexico_City`) |
+| `CRON_SECRET` | Secreto Bearer (mínimo 16 caracteres) para proteger `/cron-demo` en Vercel Cron |
 | `FILACERO_ADMIN_USER` | Usuario opcional para crear el administrador real desde `scripts/seed.php` |
 | `FILACERO_ADMIN_PASSWORD` | Contraseña opcional del administrador real (mínimo 12 caracteres) |
 
