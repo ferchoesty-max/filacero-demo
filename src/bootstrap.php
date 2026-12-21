@@ -21,6 +21,7 @@ require_once __DIR__ . '/pantalla.php';
 require_once __DIR__ . '/turnos.php';
 require_once __DIR__ . '/atencion.php';
 require_once __DIR__ . '/metricas.php';
+require_once __DIR__ . '/demo.php';
 
 if (PHP_SAPI !== 'cli' && !headers_sent()) {
     header_remove('X-Powered-By');
@@ -30,6 +31,10 @@ if (PHP_SAPI !== 'cli' && !headers_sent()) {
 }
 
 const SESSION_IDLE_TIMEOUT = 1800;
+
+if (PHP_SAPI !== 'cli') {
+    ensure_migrations(db());
+}
 
 if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
     ini_set('session.use_strict_mode', '1');

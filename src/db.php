@@ -92,6 +92,12 @@ function db_connect_from_url(string $databaseUrl): PDO
 function db_close(): void
 {
     $GLOBALS['__filacero_db'] = null;
+    reset_migrations_cache();
+}
+
+function reset_migrations_cache(): void
+{
+    $GLOBALS['__filacero_migrations_checked'] = [];
 }
 
 /**
@@ -119,50 +125,130 @@ function with_transaction(callable $bloque): mixed
 /**
  * @return list<string>
  */
-function run_migrations(PDO $pdo, ?string $dir = null): array
+function list_migration_files(string $migrationsDir): array
 {
-    $migrationsDir = $dir ?? dirname(__DIR__) . '/database/migrations';
-    $pdo->exec(
-        'CREATE TABLE IF NOT EXISTS schema_migrations (
-            version TEXT PRIMARY KEY,
-            applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-        )'
-    );
-
-    $applied = $pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
-    $appliedSet = array_fill_keys(array_map('strval', $applied), true);
-
     $files = glob($migrationsDir . '/*.sql');
     if ($files === false) {
         throw new RuntimeException('No se pudieron listar las migraciones.');
     }
     sort($files, SORT_STRING);
+    return $files;
+}
 
-    $newlyApplied = [];
-    foreach ($files as $file) {
-        $version = basename($file);
-        if (isset($appliedSet[$version])) {
-            continue;
-        }
-        $sql = file_get_contents($file);
-        if ($sql === false) {
-            throw new RuntimeException('No se pudo leer la migracion: ' . $version);
-        }
+/**
+ * Cheap per-instance check that only acquires the advisory lock when migrations are pending.
+ *
+ * @return list<string>
+ */
+function ensure_migrations(PDO $pdo, ?string $dir = null): array
+{
+    $migrationsDir = $dir ?? dirname(__DIR__) . '/database/migrations';
+    $cacheKey = realpath($migrationsDir) ?: $migrationsDir;
 
-        $pdo->beginTransaction();
-        try {
-            $pdo->exec($sql);
-            $stmt = $pdo->prepare('INSERT INTO schema_migrations (version) VALUES (:version)');
-            $stmt->execute([':version' => $version]);
-            $pdo->commit();
-            $newlyApplied[] = $version;
-        } catch (Throwable $ex) {
-            if ($pdo->inTransaction()) {
-                $pdo->rollBack();
+    /** @var array<string, bool> $checked */
+    $checked = $GLOBALS['__filacero_migrations_checked'] ?? [];
+    if (!empty($checked[$cacheKey])) {
+        return [];
+    }
+
+    $files = list_migration_files($migrationsDir);
+    if ($files === []) {
+        $checked[$cacheKey] = true;
+        $GLOBALS['__filacero_migrations_checked'] = $checked;
+        return [];
+    }
+
+    $needsRun = false;
+    try {
+        $applied = $pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+        $appliedSet = array_fill_keys(array_map('strval', $applied), true);
+        foreach ($files as $file) {
+            if (!isset($appliedSet[basename($file)])) {
+                $needsRun = true;
+                break;
             }
+        }
+    } catch (PDOException $ex) {
+        if ($ex->getCode() === '42P01') {
+            $needsRun = true;
+        } else {
             throw $ex;
         }
     }
+
+    if (!$needsRun) {
+        $checked[$cacheKey] = true;
+        $GLOBALS['__filacero_migrations_checked'] = $checked;
+        return [];
+    }
+
+    return run_migrations($pdo, $migrationsDir);
+}
+
+/**
+ * Applies pending migrations inside a transaction guarded by pg_advisory_xact_lock.
+ *
+ * @return list<string>
+ */
+function run_migrations(PDO $pdo, ?string $dir = null): array
+{
+    $migrationsDir = $dir ?? dirname(__DIR__) . '/database/migrations';
+    $cacheKey = realpath($migrationsDir) ?: $migrationsDir;
+    $files = list_migration_files($migrationsDir);
+
+    $startedTx = !$pdo->inTransaction();
+    if ($startedTx) {
+        $pdo->beginTransaction();
+    }
+
+    $newlyApplied = [];
+    try {
+        $pdo->exec("SELECT pg_advisory_xact_lock(hashtext('filacero:schema_migrations'))");
+
+        $pdo->exec(
+            'CREATE TABLE IF NOT EXISTS schema_migrations (
+                version TEXT PRIMARY KEY,
+                applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )'
+        );
+
+        $applied = $pdo->query('SELECT version FROM schema_migrations')->fetchAll(PDO::FETCH_COLUMN);
+        $appliedSet = array_fill_keys(array_map('strval', $applied), true);
+
+        $insertStmt = $pdo->prepare('INSERT INTO schema_migrations (version) VALUES (:version)');
+        foreach ($files as $file) {
+            $version = basename($file);
+            if (isset($appliedSet[$version])) {
+                continue;
+            }
+            $sql = file_get_contents($file);
+            if ($sql === false) {
+                throw new RuntimeException('No se pudo leer la migracion: ' . $version);
+            }
+
+            $pdo->exec($sql);
+            $insertStmt->execute([':version' => $version]);
+            $newlyApplied[] = $version;
+        }
+
+        if ($startedTx) {
+            $pdo->commit();
+        }
+    } catch (Throwable $ex) {
+        if ($startedTx) {
+            try {
+                $pdo->rollBack();
+            } catch (Throwable) {
+                // Transaction may already be closed if connection dropped.
+            }
+        }
+        throw $ex;
+    }
+
+    /** @var array<string, bool> $checked */
+    $checked = $GLOBALS['__filacero_migrations_checked'] ?? [];
+    $checked[$cacheKey] = true;
+    $GLOBALS['__filacero_migrations_checked'] = $checked;
 
     return $newlyApplied;
 }

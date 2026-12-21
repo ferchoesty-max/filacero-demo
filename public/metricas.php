@@ -16,6 +16,10 @@ if ($fechaPedida !== '') {
     }
 }
 
+if ($fecha === today()) {
+    ensure_jornada_demo_hoy();
+}
+
 $m = metricas_del_dia($fecha);
 $porHora = turnos_por_hora($fecha);
 $porServicio = espera_promedio_por_servicio($fecha);
