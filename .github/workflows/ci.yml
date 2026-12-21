@@ -56,3 +56,16 @@ jobs:
 
       - name: Run smoke checks
         run: php tests/smoke.php
+
+  css-freshness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm run build:css
+      - name: Verify compiled CSS is up to date
+        run: git diff --exit-code public/assets/css/app.css

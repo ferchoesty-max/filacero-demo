@@ -54,26 +54,9 @@ if ($operadorNav !== null) {
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="description" content="FilaCero: sistema web de turnos para ventanillas y módulos de atención.">
     <title><?= e($pageTitle ?? 'Inicio') ?> | FilaCero</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <style>
-      @keyframes aviso-desvanecer {
-        to { opacity: 0; }
-      }
-      @keyframes aviso-cerrar {
-        to { max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }
-      }
-      .aviso-temporal {
-        max-height: 12rem;
-        overflow: hidden;
-        animation: aviso-desvanecer 3s ease-in 3s forwards, aviso-cerrar 0.4s ease-out 6s forwards;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .aviso-temporal { animation: none; }
-      }
-    </style>
+    <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="assets/css/app.css">
   </head>
   <body class="<?= e($bodyClasses) ?>">
     <?php if (empty($hideNav)): ?>
