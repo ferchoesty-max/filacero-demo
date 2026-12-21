@@ -49,6 +49,11 @@ require __DIR__ . '/../src/views/header.php';
   <div class="mb-6">
     <h1 class="text-2xl font-bold text-slate-900">Catálogo de servicios</h1>
     <p class="text-sm text-slate-500">Crea trámites y elige cuáles se muestran en el kiosco.</p>
+    <?php if (es_demo()): ?>
+      <p role="note" class="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-900">
+        Estás en modo administrador demo: puedes explorar el catálogo, pero crear, editar o cambiar el estado de servicios está deshabilitado.
+      </p>
+    <?php endif; ?>
   </div>
 
   <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">

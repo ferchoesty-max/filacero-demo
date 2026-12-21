@@ -4,6 +4,8 @@ parameters:
     paths:
         - src
         - scripts/migrate.php
+        - scripts/seed.php
+        - api
     excludePaths:
         - src/views
     scanFiles:
