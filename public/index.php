@@ -52,7 +52,7 @@ require dirname(__DIR__) . '/src/views/header.php';
       <p class="text-muted text-sm mt-2">Por el momento no se pueden emitir turnos. Intenta más tarde o consulta en ventanilla.</p>
     </div>
   <?php else: ?>
-    <section class="grid sm:grid-cols-2 lg:grid-cols-3 gap-5" aria-label="Servicios disponibles">
+    <section class="grid sm:grid-cols-2 gap-5" aria-label="Servicios disponibles">
       <?php foreach ($servicios as $servicio): ?>
         <?php $enFila = $esperaPorId[(int) $servicio['id']] ?? 0; ?>
         <article class="bg-surface rounded-xl border border-line p-6 flex flex-col justify-between gap-5">

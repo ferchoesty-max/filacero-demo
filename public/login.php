@@ -40,7 +40,7 @@ $pageTitle = 'Acceso de operadores';
 $input = 'w-full min-h-11 rounded-lg border border-line bg-white px-4 py-2.5 text-ink placeholder:text-muted/60 focus:border-brand';
 require dirname(__DIR__) . '/src/views/header.php';
 ?>
-<main id="contenido-principal" class="max-w-md mx-auto w-full px-4 sm:px-6 py-10 sm:py-12 flex-1">
+<main id="contenido-principal" class="max-w-lg mx-auto w-full px-4 sm:px-6 py-10 sm:py-12 flex-1">
   <div class="mb-6">
     <p class="text-brand font-bold text-xs uppercase tracking-widest">Acceso de personal</p>
     <h1 class="text-3xl font-extrabold tracking-tight text-ink mt-1">Entrar al panel</h1>

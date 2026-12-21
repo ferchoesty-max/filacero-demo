@@ -58,6 +58,7 @@ if ($operadorNav !== null) {
     <meta name="description" content="FilaCero: gestión de turnos y ventanillas de atención con folio seguro, QR de seguimiento y métricas diarias.">
     <meta name="theme-color" content="#0f6e5e">
     <title><?= e($pageTitle ?? 'Inicio') ?> | FilaCero</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='2' y='4' width='24' height='20' rx='5' fill='%230f6e5e'/%3E%3Crect x='7' y='10' width='14' height='3' rx='1.5' fill='%23ffffff'/%3E%3Crect x='7' y='15.5' width='8.5' height='3' rx='1.5' fill='%23a7dfd4'/%3E%3C/svg%3E">
     <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
     <link rel="stylesheet" href="assets/css/app.css">
