@@ -26,6 +26,7 @@ try {
         'generado'  => date('c'),
     ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR);
 } catch (Throwable $ex) {
+    error_log('pantalla-estado error: ' . $ex->getMessage());
     http_response_code(500);
     echo json_encode(['error' => 'No se pudo obtener el estado de la pantalla.'], JSON_UNESCAPED_UNICODE);
 }

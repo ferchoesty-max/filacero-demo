@@ -9,22 +9,24 @@ if (operador_actual() !== null) {
 
 $usuario = '';
 $error = null;
+$ip = client_ip();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ensure_post_csrf();
     $usuario = input_string($_POST, 'usuario', 40);
     $password = isset($_POST['password']) && is_string($_POST['password']) ? $_POST['password'] : '';
 
-    if (login_bloqueado()) {
+    if (login_bloqueado($usuario, $ip)) {
         $error = null;
     } elseif ($usuario === '' || $password === '') {
         $error = 'Escribe tu usuario y contraseña.';
     } else {
         $operador = verificar_credenciales($usuario, $password);
         if ($operador === null) {
-            registrar_intento_fallido();
-            $error = login_bloqueado() ? null : 'Usuario o contraseña incorrectos.';
+            registrar_intento_fallido($usuario, $ip);
+            $error = login_bloqueado($usuario, $ip) ? null : 'Usuario o contraseña incorrectos.';
         } else {
+            limpiar_intentos_login($usuario, $ip);
             iniciar_sesion($operador);
             set_flash('Bienvenido, ' . $operador['nombre'] . '. Estás en la Ventanilla ' . $operador['ventanilla'] . '.');
             redirect('panel.php');
@@ -32,7 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
-$segundosBloqueo = segundos_bloqueo_restantes();
+$segundosBloqueo = $usuario !== '' ? segundos_bloqueo_restantes($usuario, $ip) : 0;
 
 $pageTitle = 'Acceso de operadores';
 $input = 'w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-indigo-600 focus:ring-2 focus:ring-indigo-200';

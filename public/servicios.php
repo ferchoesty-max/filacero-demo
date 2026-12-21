@@ -9,6 +9,7 @@ $valores = ['prefijo' => '', 'nombre' => '', 'descripcion' => ''];
 $errores = [];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_non_demo_admin();
     ensure_post_csrf();
     $valores = [
         'prefijo'     => input_string($_POST, 'prefijo', 10),

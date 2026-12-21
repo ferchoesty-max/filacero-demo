@@ -5,7 +5,7 @@ function all_servicios(bool $soloActivos = false): array
 {
     $sql = 'SELECT * FROM servicios';
     if ($soloActivos) {
-        $sql .= ' WHERE activo = 1';
+        $sql .= ' WHERE activo = true';
     }
     $sql .= ' ORDER BY id ASC';
     return db()->query($sql)->fetchAll();
@@ -22,21 +22,24 @@ function create_servicio(array $data): int
 {
     $ts = now();
     $sql = 'INSERT INTO servicios(prefijo, nombre, descripcion, activo, created_at, updated_at)
-            VALUES(:prefijo, :nombre, :descripcion, :activo, :created_at, :updated_at)';
+            VALUES(:prefijo, :nombre, :descripcion, :activo, :created_at, :updated_at)
+            RETURNING id';
     $stmt = db()->prepare($sql);
-    $stmt->execute([
-        ':prefijo'     => strtoupper(trim((string) $data['prefijo'])),
-        ':nombre'      => trim((string) $data['nombre']),
-        ':descripcion' => trim((string) ($data['descripcion'] ?? '')),
-        ':activo'      => isset($data['activo']) ? (int) (bool) $data['activo'] : 1,
-        ':created_at'  => $ts,
-        ':updated_at'  => $ts,
-    ]);
-    return (int) db()->lastInsertId();
+    $stmt->bindValue(':prefijo', strtoupper(trim((string) $data['prefijo'])), PDO::PARAM_STR);
+    $stmt->bindValue(':nombre', trim((string) $data['nombre']), PDO::PARAM_STR);
+    $stmt->bindValue(':descripcion', trim((string) ($data['descripcion'] ?? '')), PDO::PARAM_STR);
+    $stmt->bindValue(':activo', isset($data['activo']) ? (bool) $data['activo'] : true, PDO::PARAM_BOOL);
+    $stmt->bindValue(':created_at', $ts, PDO::PARAM_STR);
+    $stmt->bindValue(':updated_at', $ts, PDO::PARAM_STR);
+    $stmt->execute();
+    return (int) $stmt->fetchColumn();
 }
 
 const SERVICIOS_POR_PAGINA = 4;
 
+/**
+ * @return array{0: string, 1: array<string, string>}
+ */
 function filtro_busqueda_servicios(string $busqueda): array
 {
     $busqueda = trim($busqueda);
@@ -45,7 +48,7 @@ function filtro_busqueda_servicios(string $busqueda): array
     }
     $patron = '%' . addcslashes($busqueda, '%_\\') . '%';
     return [
-        " WHERE prefijo LIKE :busqueda ESCAPE '\\' OR nombre LIKE :busqueda ESCAPE '\\'",
+        " WHERE prefijo ILIKE :busqueda ESCAPE '\\' OR nombre ILIKE :busqueda ESCAPE '\\'",
         [':busqueda' => $patron],
     ];
 }
@@ -63,7 +66,7 @@ function buscar_servicios(string $busqueda = '', int $pagina = 1, int $porPagina
     [$where, $params] = filtro_busqueda_servicios($busqueda);
     $stmt = db()->prepare('SELECT * FROM servicios' . $where . ' ORDER BY id ASC LIMIT :limite OFFSET :offset');
     foreach ($params as $clave => $valor) {
-        $stmt->bindValue($clave, $valor);
+        $stmt->bindValue($clave, $valor, PDO::PARAM_STR);
     }
     $stmt->bindValue(':limite', $porPagina, PDO::PARAM_INT);
     $stmt->bindValue(':offset', (max(1, $pagina) - 1) * $porPagina, PDO::PARAM_INT);
@@ -78,6 +81,9 @@ function prefijo_en_uso(string $prefijo, ?int $excluirId = null): bool
     return (int) $stmt->fetchColumn() > 0;
 }
 
+/**
+ * @return array<string, string>
+ */
 function validate_servicio(array $data, ?int $excluirId = null): array
 {
     $errores = [];
@@ -121,10 +127,9 @@ function update_servicio(int $id, array $data): bool
 function set_servicio_activo(int $id, bool $activo): bool
 {
     $stmt = db()->prepare('UPDATE servicios SET activo = :activo, updated_at = :updated_at WHERE id = :id');
-    $stmt->execute([
-        ':activo'     => $activo ? 1 : 0,
-        ':updated_at' => now(),
-        ':id'         => $id,
-    ]);
+    $stmt->bindValue(':activo', $activo, PDO::PARAM_BOOL);
+    $stmt->bindValue(':updated_at', now(), PDO::PARAM_STR);
+    $stmt->bindValue(':id', $id, PDO::PARAM_INT);
+    $stmt->execute();
     return $stmt->rowCount() === 1;
 }

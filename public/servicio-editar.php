@@ -7,6 +7,7 @@ require_admin();
 
 $esPost = $_SERVER['REQUEST_METHOD'] === 'POST';
 if ($esPost) {
+    require_non_demo_admin();
     ensure_post_csrf();
 }
 
