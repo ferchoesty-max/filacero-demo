@@ -2,11 +2,11 @@
 // Espera la variable $estado (string)
 
 $clasesEstado = [
-    'pendiente'   => 'bg-amber-100 text-amber-800',
-    'llamado'     => 'bg-blue-100 text-blue-800 animate-pulse',
-    'en_atencion' => 'bg-indigo-100 text-indigo-800',
-    'atendido'    => 'bg-emerald-100 text-emerald-800',
-    'cancelado'   => 'bg-rose-100 text-rose-800',
+    'pendiente'   => 'bg-amber-100 text-amber-900 border-amber-200',
+    'llamado'     => 'bg-blue-100 text-blue-900 border-blue-200',
+    'en_atencion' => 'bg-brand-soft text-brand border-brand/25',
+    'atendido'    => 'bg-emerald-100 text-emerald-900 border-emerald-200',
+    'cancelado'   => 'bg-rose-100 text-rose-900 border-rose-200',
 ];
 
 $etiquetasEstado = [
@@ -17,9 +17,9 @@ $etiquetasEstado = [
     'cancelado'   => 'Cancelado',
 ];
 
-$clase = $clasesEstado[$estado] ?? 'bg-slate-100 text-slate-700';
+$clase = $clasesEstado[$estado] ?? 'bg-canvas text-muted border-line';
 $texto = $etiquetasEstado[$estado] ?? ucfirst($estado);
 ?>
-<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium <?= e($clase) ?>">
+<span class="inline-flex items-center px-2.5 py-0.5 rounded-md border text-xs font-semibold whitespace-nowrap <?= e($clase) ?>">
     <?= e($texto) ?>
 </span>

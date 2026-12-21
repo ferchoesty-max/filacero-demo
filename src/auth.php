@@ -207,14 +207,14 @@ function render_forbidden(string $titulo, string $mensaje): never
     $pageTitle = $titulo;
     require __DIR__ . '/views/header.php';
     ?>
-    <main class="max-w-6xl mx-auto w-full px-4 py-8">
-      <div class="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center">
-        <p class="text-6xl font-extrabold text-slate-300">403</p>
-        <h1 class="text-xl font-bold mt-2"><?= e($titulo) ?></h1>
-        <p class="text-slate-500 mt-2"><?= e($mensaje) ?></p>
+    <main id="contenido-principal" class="max-w-6xl mx-auto w-full px-4 sm:px-6 py-12">
+      <div class="max-w-md mx-auto bg-surface rounded-xl border border-line p-8 text-center">
+        <p class="text-6xl font-extrabold text-line tabular-nums">403</p>
+        <h1 class="text-xl font-bold text-ink mt-2"><?= e($titulo) ?></h1>
+        <p class="text-sm text-muted mt-2"><?= e($mensaje) ?></p>
         <a
           href="panel.php"
-          class="inline-block mt-6 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl transition">
+          class="inline-flex items-center justify-center min-h-11 mt-6 bg-brand hover:bg-brand-hover text-white text-sm font-semibold px-5 rounded-lg transition">
           Volver al panel
         </a>
       </div>
