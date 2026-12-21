@@ -39,18 +39,20 @@ function emitir_turno(int $servicioId, ?string $momento = null): array
             $usado->execute([':fecha' => $fecha, ':folio' => $folio]);
         }
 
+        $trackingToken = bin2hex(random_bytes(12));
         $insert = $pdo->prepare(
-            'INSERT INTO turnos(servicio_id, fecha, consecutivo, folio, estado, creado_en)
-             VALUES(:servicio_id, :fecha, :consecutivo, :folio, :estado, :creado_en)
+            'INSERT INTO turnos(servicio_id, fecha, consecutivo, folio, estado, creado_en, tracking_token)
+             VALUES(:servicio_id, :fecha, :consecutivo, :folio, :estado, :creado_en, :tracking_token)
              RETURNING id'
         );
         $insert->execute([
-            ':servicio_id' => $servicioId,
-            ':fecha'       => $fecha,
-            ':consecutivo' => $consecutivo,
-            ':folio'       => $folio,
-            ':estado'      => 'pendiente',
-            ':creado_en'   => $creadoEn,
+            ':servicio_id'    => $servicioId,
+            ':fecha'          => $fecha,
+            ':consecutivo'    => $consecutivo,
+            ':folio'          => $folio,
+            ':estado'         => 'pendiente',
+            ':creado_en'      => $creadoEn,
+            ':tracking_token' => $trackingToken,
         ]);
 
         $turno = find_turno((int) $insert->fetchColumn());
@@ -70,6 +72,21 @@ function find_turno(int $id): ?array
           WHERE t.id = :id'
     );
     $stmt->execute([':id' => $id]);
+    return $stmt->fetch() ?: null;
+}
+
+function find_turno_by_token(string $token): ?array
+{
+    if (preg_match('/^[a-f0-9]{24}$/', $token) !== 1) {
+        return null;
+    }
+    $stmt = db()->prepare(
+        'SELECT t.*, s.nombre AS servicio_nombre, s.prefijo AS servicio_prefijo
+           FROM turnos t
+           JOIN servicios s ON s.id = t.servicio_id
+          WHERE t.tracking_token = :token'
+    );
+    $stmt->execute([':token' => $token]);
     return $stmt->fetch() ?: null;
 }
 

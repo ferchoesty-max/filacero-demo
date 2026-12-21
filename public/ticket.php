@@ -3,8 +3,8 @@ declare(strict_types=1);
 
 require dirname(__DIR__) . '/src/bootstrap.php';
 
-$id = input_id($_GET);
-$turno = $id > 0 ? find_turno($id) : null;
+$token = input_string($_GET, 't', 64);
+$turno = $token !== '' ? find_turno_by_token($token) : null;
 
 if ($turno === null) {
     http_response_code(404);
@@ -29,6 +29,9 @@ if ($turno === null) {
 $estado = $turno['estado'];
 $esDeHoy = $turno['fecha'] === today();
 $personasAntes = personas_antes($turno);
+$trackingToken = (string) ($turno['tracking_token'] ?? '');
+$trackingUrl = ticket_tracking_url($trackingToken);
+$qrDataUri = qr_svg_data_uri($trackingUrl);
 
 $pageTitle = 'Tu turno ' . $turno['folio'];
 require dirname(__DIR__) . '/src/views/header.php';
@@ -85,8 +88,13 @@ require dirname(__DIR__) . '/src/views/header.php';
       </div>
     </dl>
 
-    <div class="flex flex-col sm:flex-row gap-3 justify-center mt-6">
-      <a href="ticket.php?id=<?= e($turno['id']) ?>" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl transition">
+    <div class="mt-6 pt-6 border-t border-slate-200 flex flex-col items-center">
+      <img src="<?= e($qrDataUri) ?>" alt="Código QR para seguir el turno <?= e($turno['folio']) ?>" class="w-36 h-36 rounded-lg border border-slate-200 bg-white p-1.5">
+      <p class="text-xs text-slate-500 mt-2">Escanea para abrir este turno en tu celular.</p>
+    </div>
+
+    <div class="flex flex-col sm:flex-row gap-3 justify-center mt-6 no-print">
+      <a href="ticket.php?t=<?= e(rawurlencode($trackingToken)) ?>" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl transition">
         Actualizar estado
       </a>
       <a href="index.php" class="bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium px-4 py-2.5 rounded-xl transition">

@@ -12,7 +12,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     try {
         $turno = emitir_turno(input_id($_POST, 'servicio_id'));
-        redirect('ticket.php?id=' . $turno['id']);
+        redirect('ticket.php?t=' . rawurlencode((string) $turno['tracking_token']));
     } catch (ReglaNegocioException $ex) {
         set_flash($ex->getMessage(), 'error');
         redirect('index.php');
