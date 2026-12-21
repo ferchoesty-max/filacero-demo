@@ -6,3 +6,4 @@ vendor
 .vercel
 storage/*.sqlite
 docs
+node_modules

@@ -1,0 +1,12 @@
+{
+  "name": "filacero-assets",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i src/assets/app.css -o public/assets/css/app.css --minify"
+  },
+  "devDependencies": {
+    "@fontsource/plus-jakarta-sans": "^5.2.5",
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0"
+  }
+}

@@ -161,6 +161,12 @@ final class BusinessAndSecurityTest extends TestCase
         $this->assertArrayHasKey('Referrer-Policy', $httpHeaders);
         $this->assertArrayHasKey('Permissions-Policy', $httpHeaders);
         $this->assertArrayHasKey('Content-Security-Policy', $httpHeaders);
+        $csp = $httpHeaders['Content-Security-Policy'];
+        $this->assertStringNotContainsString('cdn.jsdelivr.net', $csp);
+        $this->assertStringNotContainsString('fonts.googleapis.com', $csp);
+        $this->assertStringNotContainsString('fonts.gstatic.com', $csp);
+        $this->assertStringNotContainsString('unsafe-eval', $csp);
+        $this->assertStringNotContainsString('unsafe-inline', $csp);
         $this->assertArrayNotHasKey('Strict-Transport-Security', $httpHeaders);
 
         $httpsHeaders = security_headers_list(true);

@@ -12,3 +12,4 @@ storage/*.sqlite-*
 .phpunit.result.cache
 .phpstan-cache/
 _agents/
+node_modules/
