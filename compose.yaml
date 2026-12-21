@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: filacero
+      POSTGRES_USER: filacero
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-filacero_local_dev}
+    ports:
+      - "${POSTGRES_PORT:-5545}:5432"
+    volumes:
+      - filacero_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U filacero -d filacero"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://filacero:${POSTGRES_PASSWORD:-filacero_local_dev}@postgres:5432/filacero?sslmode=disable
+      APP_TZ: America/Mexico_City
+    ports:
+      - "${APP_PORT:-8080}:8080"
+
+volumes:
+  filacero_pgdata:

@@ -1,0 +1,24 @@
+{
+  "name": "ferchoesty-max/filacero-demo",
+  "description": "Sistema web de gestion de turnos FilaCero (PHP 8 + PostgreSQL)",
+  "type": "project",
+  "license": "MIT",
+  "require": {
+    "php": ">=8.3",
+    "ext-pdo": "*",
+    "ext-pdo_pgsql": "*",
+    "ext-mbstring": "*"
+  },
+  "require-dev": {
+    "phpunit/phpunit": "^11.5",
+    "phpstan/phpstan": "^2.1"
+  },
+  "scripts": {
+    "lint": "sh -c 'for f in $(find api public scripts src tests -name \"*.php\" 2>/dev/null | sort); do php -l \"$f\" || exit 1; done'",
+    "analyse": "phpstan analyse --no-progress",
+    "test": "phpunit --testdox"
+  },
+  "config": {
+    "sort-packages": true
+  }
+}

@@ -1,0 +1,8 @@
+.git
+_agents
+vendor
+.env
+.env.*
+.vercel
+storage/*.sqlite
+docs
