@@ -30,6 +30,8 @@ $allowed = [
     'metricas.php' => 'metricas.php',
     'metricas-csv' => 'metricas-csv.php',
     'metricas-csv.php' => 'metricas-csv.php',
+    'cron-demo' => 'cron-demo.php',
+    'cron-demo.php' => 'cron-demo.php',
     'health' => 'health.php',
     'health.php' => 'health.php',
 ];

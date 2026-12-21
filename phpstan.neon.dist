@@ -19,3 +19,4 @@ parameters:
         - src/atencion.php
         - src/pantalla.php
         - src/metricas.php
+        - src/demo.php

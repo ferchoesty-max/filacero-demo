@@ -19,6 +19,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
 }
 
+ensure_jornada_demo_hoy();
+
 $servicios = all_servicios(true);
 $esperaRows = espera_por_servicio();
 $esperaPorId = [];

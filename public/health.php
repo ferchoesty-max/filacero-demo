@@ -12,7 +12,9 @@ header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
 
 try {
-    $ok = (int) db()->query('SELECT 1')->fetchColumn() === 1;
+    $pdo = db();
+    ensure_migrations($pdo);
+    $ok = (int) $pdo->query('SELECT 1')->fetchColumn() === 1;
     if (!$ok) {
         throw new RuntimeException('Health check inesperado');
     }
