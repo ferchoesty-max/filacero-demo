@@ -7,26 +7,29 @@
   if (!contenedor) return;
 
   const ENDPOINT = contenedor.dataset.endpoint || 'pantalla-estado.php';
-  const INTERVALO_MS = Number(contenedor.dataset.intervalo) || 3000; // requisito: 5 s o menos
+  const INTERVALO_MS = Number(contenedor.dataset.intervalo) || 3000;
   const TIMEOUT_MS = 4000;
 
-  // Turnos ya vistos: la campana solo suena con uno que no estaba antes,
-  // así no suena cuando un turno termina y vuelve a verse uno anterior.
   const vistos = new Set(
     (contenedor.dataset.ids || '').split(',').filter(Boolean).map(Number)
   );
 
-  let htmlActual = null;
+  let ultimoResumen = null;
   let temporizador = null;
   let enCurso = false;
   let sonidoActivo = false;
   let audioCtx = null;
 
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
 
   function mostrarConexion(enLinea) {
     if (avisoConexion) avisoConexion.classList.toggle('hidden', enLinea);
   }
-
 
   const AudioCtx = window.AudioContext || window.webkitAudioContext;
   const CLASES_ON = ['bg-indigo-600', 'text-white', 'border-indigo-600'];
@@ -68,22 +71,110 @@
         sonidoActivo = !sonidoActivo;
         if (sonidoActivo) {
           audioCtx = audioCtx || new AudioCtx();
-          campana(); 
+          campana();
         }
         pintarBoton();
       });
     }
   }
 
+  function renderizar(datos) {
+    const frag = document.createDocumentFragment();
+    const total = Number(datos.total_espera) || 0;
+    frag.appendChild(
+      el(
+        'p',
+        'text-slate-500 font-medium mb-4',
+        `${total} ${total === 1 ? 'persona en espera' : 'personas en espera'}`
+      )
+    );
+
+    if (!datos.actual) {
+      const empty = el('section', 'bg-white rounded-2xl shadow-sm border border-slate-200 p-12 text-center mb-8');
+      empty.appendChild(el('p', 'text-slate-500 font-semibold text-2xl md:text-3xl', 'Sin llamados por ahora'));
+      empty.appendChild(el('p', 'text-slate-400 mt-2', 'Cuando se llame un turno aparecerá aquí.'));
+      frag.appendChild(empty);
+    } else {
+      const grid = el('section', 'grid lg:grid-cols-3 gap-5 mb-8');
+
+      const main = el('article', 'lg:col-span-2 bg-indigo-600 text-white rounded-2xl shadow-sm p-8 md:p-12 flex flex-col justify-between gap-6');
+      const top = el('div');
+      top.appendChild(el('span', 'inline-block rounded-lg bg-white/15 font-bold text-xs px-2.5 py-1 mb-4', datos.actual.servicio_nombre));
+      top.appendChild(el('p', 'text-indigo-100 font-semibold', 'Folio'));
+      top.appendChild(el('p', 'text-7xl md:text-9xl font-extrabold tracking-tight leading-none mt-1', datos.actual.folio));
+      main.appendChild(top);
+
+      const bottom = el('div');
+      bottom.appendChild(el('p', 'text-indigo-100 font-semibold', 'Pasa a'));
+      bottom.appendChild(
+        el('p', 'text-4xl md:text-6xl font-extrabold leading-tight', `Ventanilla ${datos.actual.ventanilla ?? '—'}`)
+      );
+      main.appendChild(bottom);
+      grid.appendChild(main);
+
+      const aside = el('aside', 'bg-white rounded-2xl shadow-sm border border-slate-200 p-6');
+      aside.appendChild(el('h2', 'text-lg font-bold text-slate-800 mb-4', 'Otros llamados'));
+      if (!Array.isArray(datos.otros) || datos.otros.length === 0) {
+        aside.appendChild(el('p', 'text-slate-400 text-sm', 'No hay otros turnos llamados.'));
+      } else {
+        const ul = el('ul', 'divide-y divide-slate-100');
+        datos.otros.forEach((turno) => {
+          const li = el('li', 'py-3 flex items-center justify-between gap-3');
+          const info = el('div');
+          info.appendChild(el('p', 'text-2xl font-extrabold text-slate-800', turno.folio));
+          info.appendChild(el('p', 'text-slate-400 text-xs', `${turno.servicio_nombre} · ${turno.llamado_hora || ''}`));
+          li.appendChild(info);
+          li.appendChild(
+            el('span', 'rounded-lg bg-indigo-50 text-indigo-700 font-bold text-sm px-3 py-1.5 whitespace-nowrap', `Ventanilla ${turno.ventanilla ?? '—'}`)
+          );
+          ul.appendChild(li);
+        });
+        aside.appendChild(ul);
+      }
+      grid.appendChild(aside);
+      frag.appendChild(grid);
+    }
+
+    const secEspera = el('section');
+    secEspera.appendChild(el('h2', 'text-xl font-bold text-slate-800 mb-4', 'Espera por servicio'));
+    if (!Array.isArray(datos.espera) || datos.espera.length === 0) {
+      const box = el('div', 'bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center');
+      box.appendChild(el('p', 'text-slate-500 font-medium', 'No hay servicios disponibles por el momento.'));
+      secEspera.appendChild(box);
+    } else {
+      const grid = el('div', 'grid sm:grid-cols-2 lg:grid-cols-4 gap-5');
+      datos.espera.forEach((servicio) => {
+        const pendientes = Number(servicio.pendientes) || 0;
+        const card = el('article', 'bg-white rounded-2xl shadow-sm border border-slate-200 p-6');
+        card.appendChild(el('span', 'inline-block rounded-lg bg-indigo-50 text-indigo-700 font-bold text-xs px-2.5 py-1 mb-3', servicio.prefijo));
+        card.appendChild(el('h3', 'text-base font-bold text-slate-800', servicio.nombre));
+        card.appendChild(
+          el('p', `mt-3 text-5xl font-extrabold ${pendientes === 0 ? 'text-slate-300' : 'text-slate-800'}`, String(pendientes))
+        );
+        card.appendChild(el('p', 'text-slate-400 text-sm font-medium', 'en espera'));
+        grid.appendChild(card);
+      });
+      secEspera.appendChild(grid);
+    }
+    frag.appendChild(secEspera);
+
+    contenedor.replaceChildren(frag);
+  }
 
   function aplicar(datos) {
-    if (typeof datos.html !== 'string' || !Array.isArray(datos.ids)) {
+    if (!Array.isArray(datos.ids) || !Array.isArray(datos.espera)) {
       throw new Error('Respuesta inválida');
     }
 
-    if (datos.html !== htmlActual) {
-      contenedor.innerHTML = datos.html;
-      htmlActual = datos.html;
+    const firma = JSON.stringify({
+      actual: datos.actual,
+      otros: datos.otros,
+      espera: datos.espera,
+      total_espera: datos.total_espera,
+    });
+    if (firma !== ultimoResumen) {
+      renderizar(datos);
+      ultimoResumen = firma;
     }
 
     const hayTurnoNuevo = datos.actual_id !== null && !vistos.has(datos.actual_id);
