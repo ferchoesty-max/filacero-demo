@@ -1,0 +1,22 @@
+parameters:
+    level: 5
+    tmpDir: .phpstan-cache
+    paths:
+        - src
+        - scripts/migrate.php
+        - scripts/seed.php
+        - api
+    excludePaths:
+        - src/views
+    scanFiles:
+        - src/functions.php
+        - src/db.php
+        - src/session.php
+        - src/qr.php
+        - src/auth.php
+        - src/servicios.php
+        - src/turnos.php
+        - src/atencion.php
+        - src/pantalla.php
+        - src/metricas.php
+        - src/demo.php

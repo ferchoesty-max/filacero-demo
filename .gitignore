@@ -4,7 +4,12 @@ Thumbs.db
 .env
 .env.*
 !.env.example
+.vercel/
+vendor/
 storage/*.sqlite
 storage/*.sqlite-*
 *.log
+.phpunit.result.cache
+.phpstan-cache/
 _agents/
+node_modules/

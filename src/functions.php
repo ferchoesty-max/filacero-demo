@@ -18,7 +18,7 @@ function e(mixed $value): string
 
 function csrf_token(): string
 {
-    if (!isset($_SESSION['csrf_token'])) {
+    if (!isset($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
         $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
     }
     return $_SESSION['csrf_token'];
@@ -79,16 +79,83 @@ function hora(?string $datetime): string
     return $ts === false ? '' : date('H:i', $ts);
 }
 
+function truncate_utf8(string $value, int $maxLen): string
+{
+    return mb_substr($value, 0, $maxLen, 'UTF-8');
+}
+
 function input_string(array $source, string $key, int $maxLen = 255): string
 {
     $val = isset($source[$key]) && is_string($source[$key]) ? trim($source[$key]) : '';
-    return function_exists('mb_substr') ? mb_substr($val, 0, $maxLen, 'UTF-8') : substr($val, 0, $maxLen);
+    return truncate_utf8($val, $maxLen);
 }
 
 function input_id(array $source, string $key = 'id'): int
 {
     $id = filter_var($source[$key] ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
     return $id === false ? 0 : $id;
+}
+
+function is_https_request(): bool
+{
+    if (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' && $_SERVER['HTTPS'] !== '') {
+        return true;
+    }
+    $proto = strtolower(trim((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')));
+    return $proto === 'https';
+}
+
+function client_ip(): string
+{
+    $forwarded = (string) ($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '');
+    if ($forwarded !== '') {
+        $first = trim(explode(',', $forwarded)[0]);
+        if (filter_var($first, FILTER_VALIDATE_IP) !== false) {
+            return $first;
+        }
+    }
+    $remote = (string) ($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+    return filter_var($remote, FILTER_VALIDATE_IP) !== false ? $remote : '0.0.0.0';
+}
+
+/**
+ * @return array<string, string>
+ */
+function security_headers_list(bool $isHttps): array
+{
+    $headers = [
+        'X-Frame-Options' => 'DENY',
+        'X-Content-Type-Options' => 'nosniff',
+        'Referrer-Policy' => 'strict-origin-when-cross-origin',
+        'Permissions-Policy' => 'camera=(), microphone=(), geolocation=()',
+        'Content-Security-Policy' => "default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+    ];
+
+    if ($isHttps) {
+        $headers['Strict-Transport-Security'] = 'max-age=63072000; includeSubDomains';
+    }
+
+    return $headers;
+}
+
+function check_rate_limit(string $bucket, int $maxHits, int $windowSeconds): bool
+{
+    $pdo = db();
+    $stmt = $pdo->prepare(
+        "INSERT INTO rate_limits (bucket, hits, window_end)
+         VALUES (:bucket, 1, NOW() + make_interval(secs => :window))
+         ON CONFLICT (bucket) DO UPDATE
+         SET hits = CASE WHEN rate_limits.window_end <= NOW() THEN 1 ELSE rate_limits.hits + 1 END,
+             window_end = CASE WHEN rate_limits.window_end <= NOW() THEN NOW() + make_interval(secs => :window2) ELSE rate_limits.window_end END
+         RETURNING hits"
+    );
+    $stmt->bindValue(':bucket', $bucket, PDO::PARAM_STR);
+    $stmt->bindValue(':window', $windowSeconds, PDO::PARAM_INT);
+    $stmt->bindValue(':window2', $windowSeconds, PDO::PARAM_INT);
+    $stmt->execute();
+    $hits = (int) $stmt->fetchColumn();
+
+    return $hits <= $maxHits;
 }
 
 final class ReglaNegocioException extends RuntimeException

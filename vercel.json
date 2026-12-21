@@ -1,0 +1,22 @@
+{
+  "regions": ["iad1"],
+  "functions": {
+    "api/index.php": {
+      "runtime": "vercel-php@0.9.0",
+      "includeFiles": "{src,public,database}/**"
+    }
+  },
+  "routes": [
+    { "src": "/assets/(.*)", "dest": "/public/assets/$1" },
+    { "src": "/health", "dest": "/api/index.php?__route=health" },
+    { "src": "/cron-demo", "dest": "/api/index.php?__route=cron-demo" },
+    { "src": "/([a-z0-9-]+\\.php)", "dest": "/api/index.php?__route=$1" },
+    { "src": "/", "dest": "/api/index.php?__route=index" }
+  ],
+  "crons": [
+    {
+      "path": "/cron-demo",
+      "schedule": "0 15 * * *"
+    }
+  ]
+}

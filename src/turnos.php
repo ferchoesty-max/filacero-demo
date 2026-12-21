@@ -10,12 +10,15 @@ function emitir_turno(int $servicioId, ?string $momento = null): array
     $creadoEn = date('Y-m-d H:i:s', $ts);
     $fecha = date('Y-m-d', $ts);
 
-    return with_write_lock(function (PDO $pdo) use ($servicioId, $fecha, $creadoEn): array {
+    return with_transaction(function (PDO $pdo) use ($servicioId, $fecha, $creadoEn): array {
+        $lock = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtext(:key))');
+        $lock->execute([':key' => 'folio:' . $servicioId . ':' . $fecha]);
+
         $servicio = find_servicio($servicioId);
         if ($servicio === null) {
             throw new ReglaNegocioException('El servicio no existe.');
         }
-        if ((int) $servicio['activo'] !== 1) {
+        if (!(bool) $servicio['activo']) {
             throw new ReglaNegocioException('Ese servicio no está disponible en este momento.');
         }
 
@@ -36,20 +39,23 @@ function emitir_turno(int $servicioId, ?string $momento = null): array
             $usado->execute([':fecha' => $fecha, ':folio' => $folio]);
         }
 
-        $stmt = $pdo->prepare(
-            'INSERT INTO turnos(servicio_id, fecha, consecutivo, folio, estado, creado_en)
-             VALUES(:servicio_id, :fecha, :consecutivo, :folio, :estado, :creado_en)'
+        $trackingToken = bin2hex(random_bytes(12));
+        $insert = $pdo->prepare(
+            'INSERT INTO turnos(servicio_id, fecha, consecutivo, folio, estado, creado_en, tracking_token)
+             VALUES(:servicio_id, :fecha, :consecutivo, :folio, :estado, :creado_en, :tracking_token)
+             RETURNING id'
         );
-        $stmt->execute([
-            ':servicio_id' => $servicioId,
-            ':fecha'       => $fecha,
-            ':consecutivo' => $consecutivo,
-            ':folio'       => $folio,
-            ':estado'      => 'pendiente',
-            ':creado_en'   => $creadoEn,
+        $insert->execute([
+            ':servicio_id'    => $servicioId,
+            ':fecha'          => $fecha,
+            ':consecutivo'    => $consecutivo,
+            ':folio'          => $folio,
+            ':estado'         => 'pendiente',
+            ':creado_en'      => $creadoEn,
+            ':tracking_token' => $trackingToken,
         ]);
 
-        $turno = find_turno((int) $pdo->lastInsertId());
+        $turno = find_turno((int) $insert->fetchColumn());
         if ($turno === null) {
             throw new RuntimeException('No se pudo recuperar el turno emitido.');
         }
@@ -66,6 +72,21 @@ function find_turno(int $id): ?array
           WHERE t.id = :id'
     );
     $stmt->execute([':id' => $id]);
+    return $stmt->fetch() ?: null;
+}
+
+function find_turno_by_token(string $token): ?array
+{
+    if (preg_match('/^[a-f0-9]{24}$/', $token) !== 1) {
+        return null;
+    }
+    $stmt = db()->prepare(
+        'SELECT t.*, s.nombre AS servicio_nombre, s.prefijo AS servicio_prefijo
+           FROM turnos t
+           JOIN servicios s ON s.id = t.servicio_id
+          WHERE t.tracking_token = :token'
+    );
+    $stmt->execute([':token' => $token]);
     return $stmt->fetch() ?: null;
 }
 
@@ -105,11 +126,11 @@ function cola_pendiente(?int $servicioId = null): array
     $params = [':fecha' => today()];
 
     if ($servicioId !== null) {
-        $sql .= " AND t.servicio_id = :servicio_id";
+        $sql .= ' AND t.servicio_id = :servicio_id';
         $params[':servicio_id'] = $servicioId;
     }
 
-    $sql .= " ORDER BY t.id ASC";
+    $sql .= ' ORDER BY t.id ASC';
 
     $stmt = db()->prepare($sql);
     $stmt->execute($params);

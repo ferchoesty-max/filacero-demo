@@ -1,5 +1,5 @@
 <?php
-$bodyClasses = $bodyClass ?? "min-h-screen flex flex-col bg-slate-50 text-slate-800 font-['Plus_Jakarta_Sans']";
+$bodyClasses = $bodyClass ?? 'min-h-screen flex flex-col bg-canvas text-ink';
 $flash = pull_flash();
 
 $operadorNav = function_exists('operador_actual') ? operador_actual() : null;
@@ -45,6 +45,9 @@ if ($operadorNav !== null) {
     preg_match_all('/(?<!\p{L})\p{L}/u', (string) $operadorNav['nombre'], $navLetras);
     $inicialesNav = strtoupper(implode('', array_slice($navLetras[0], 0, 2)));
     $rolNav = $operadorNav['rol'] === 'admin' ? 'Administrador' : 'Operador';
+    if (!empty($operadorNav['es_demo'])) {
+        $rolNav .= ' demo';
+    }
 }
 ?>
 <!doctype html>
@@ -52,46 +55,40 @@ if ($operadorNav !== null) {
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="FilaCero: sistema web de turnos para ventanillas y módulos de atención.">
+    <meta name="description" content="FilaCero: gestión de turnos y ventanillas de atención con folio seguro, QR de seguimiento y métricas diarias.">
+    <meta name="theme-color" content="#0f6e5e">
     <title><?= e($pageTitle ?? 'Inicio') ?> | FilaCero</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <style>
-      @keyframes aviso-desvanecer {
-        to { opacity: 0; }
-      }
-      @keyframes aviso-cerrar {
-        to { max-height: 0; margin-top: 0; margin-bottom: 0; padding-top: 0; padding-bottom: 0; border-width: 0; }
-      }
-      .aviso-temporal {
-        max-height: 12rem;
-        overflow: hidden;
-        animation: aviso-desvanecer 3s ease-in 3s forwards, aviso-cerrar 0.4s ease-out 6s forwards;
-      }
-      @media (prefers-reduced-motion: reduce) {
-        .aviso-temporal { animation: none; }
-      }
-    </style>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='2' y='4' width='24' height='20' rx='5' fill='%230f6e5e'/%3E%3Crect x='7' y='10' width='14' height='3' rx='1.5' fill='%23ffffff'/%3E%3Crect x='7' y='15.5' width='8.5' height='3' rx='1.5' fill='%23a7dfd4'/%3E%3C/svg%3E">
+    <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="preload" href="assets/fonts/plus-jakarta-sans-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="assets/css/app.css">
   </head>
   <body class="<?= e($bodyClasses) ?>">
+    <a href="#contenido-principal" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-brand focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white">
+      Saltar al contenido
+    </a>
     <?php if (empty($hideNav)): ?>
-      <header class="bg-white border-b border-slate-200">
-        <nav class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap gap-3 items-center justify-between">
-          <a href="index.php" class="text-2xl font-extrabold tracking-tight text-indigo-600">
-            Fila<span class="text-slate-800">Cero</span>
+      <header class="bg-surface border-b border-line">
+        <nav aria-label="Navegación principal" class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap gap-3 items-center justify-between">
+          <a href="index.php" class="inline-flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-ink">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 28 28" class="w-7 h-7 shrink-0" aria-hidden="true">
+              <rect x="2" y="4" width="24" height="20" rx="5" fill="#0f6e5e" />
+              <rect x="7" y="10" width="14" height="3" rx="1.5" fill="#ffffff" />
+              <rect x="7" y="15.5" width="8.5" height="3" rx="1.5" fill="#a7dfd4" />
+            </svg>
+            <span>Fila<span class="text-brand">Cero</span></span>
           </a>
 
-          <div class="flex flex-wrap items-center gap-2 text-sm font-semibold">
+          <div class="flex flex-wrap items-center gap-1.5 sm:gap-2 text-sm font-semibold">
             <?php foreach ($enlacesNav as $navEnlace): ?>
               <?php $navActivo = in_array($paginaActual, $navEnlace['paginas'], true); ?>
               <a
                 href="<?= e($navEnlace['url']) ?>"
                 title="<?= e($navEnlace['texto']) ?>"
+                aria-label="<?= e($navEnlace['texto']) ?>"
                 <?= $navActivo ? 'aria-current="page"' : '' ?>
-                class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border transition <?= $navActivo ? 'border-indigo-600 bg-indigo-50 text-indigo-700' : 'border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600' ?>">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
+                class="inline-flex items-center justify-center gap-2 min-h-11 min-w-11 px-3 rounded-lg border transition <?= $navActivo ? 'border-brand bg-brand-soft text-brand' : 'border-transparent text-muted hover:bg-canvas hover:text-ink' ?>">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5 shrink-0" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="<?= $navEnlace['icono'] ?>" />
                 </svg>
                 <span class="hidden sm:inline"><?= e($navEnlace['texto']) ?></span>
@@ -99,21 +96,22 @@ if ($operadorNav !== null) {
             <?php endforeach; ?>
 
             <?php if ($operadorNav !== null): ?>
-              <div class="flex items-center gap-2 sm:ml-2 sm:pl-3 sm:border-l sm:border-slate-200">
-                <span class="w-9 h-9 shrink-0 rounded-full bg-indigo-600 text-white text-xs font-bold flex items-center justify-center" aria-hidden="true">
+              <div class="flex items-center gap-2 sm:ml-2 sm:pl-3 sm:border-l sm:border-line">
+                <span class="w-9 h-9 shrink-0 rounded-full bg-ink text-white text-xs font-bold flex items-center justify-center" aria-hidden="true">
                   <?= e($inicialesNav) ?>
                 </span>
                 <span class="hidden md:flex flex-col leading-tight">
-                  <span class="text-slate-800"><?= e($operadorNav['nombre']) ?></span>
-                  <span class="text-xs font-medium text-slate-500"><?= e($rolNav) ?> · Ventanilla <?= e($operadorNav['ventanilla']) ?></span>
+                  <span class="text-ink text-sm"><?= e($operadorNav['nombre']) ?></span>
+                  <span class="text-xs font-medium text-muted"><?= e($rolNav) ?> · Ventanilla <?= e($operadorNav['ventanilla']) ?></span>
                 </span>
                 <form method="post" action="logout.php">
                   <?= csrf_field() ?>
                   <button
                     type="submit"
                     title="Cerrar sesión"
-                    class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border border-rose-200 text-rose-600 hover:bg-rose-50 hover:border-rose-300 transition cursor-pointer">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
+                    aria-label="Cerrar sesión"
+                    class="inline-flex items-center justify-center gap-1.5 min-h-11 min-w-11 px-3 rounded-lg border border-rose-200 text-rose-800 hover:bg-rose-50 transition cursor-pointer">
+                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5 shrink-0" aria-hidden="true">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 9V5.25A2.25 2.25 0 0 0 13.5 3h-6a2.25 2.25 0 0 0-2.25 2.25v13.5A2.25 2.25 0 0 0 7.5 21h6a2.25 2.25 0 0 0 2.25-2.25V15m3 0 3-3m0 0-3-3m3 3H9" />
                     </svg>
                     <span class="hidden sm:inline">Salir</span>
@@ -123,9 +121,8 @@ if ($operadorNav !== null) {
             <?php else: ?>
               <a
                 href="login.php"
-                title="Entrar como operador"
-                class="inline-flex items-center gap-2 px-3 py-2 rounded-xl border transition sm:ml-2 <?= $paginaActual === 'login.php' ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-indigo-600 text-indigo-700 hover:bg-indigo-50' ?>">
-                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5" aria-hidden="true">
+                class="inline-flex items-center justify-center gap-2 min-h-11 px-4 rounded-lg border transition sm:ml-2 <?= $paginaActual === 'login.php' ? 'border-brand bg-brand text-white' : 'border-brand text-brand hover:bg-brand-soft' ?>">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.8" stroke="currentColor" class="w-5 h-5 shrink-0" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M15.75 6a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0ZM4.501 20.118a7.5 7.5 0 0 1 14.998 0A17.933 17.933 0 0 1 12 21.75c-2.676 0-5.216-.584-7.499-1.632Z" />
                 </svg>
                 <span>Operadores</span>
@@ -140,14 +137,14 @@ if ($operadorNav !== null) {
         $flashType = $flash['type'] ?? 'success';
         $isError = $flashType === 'error';
         $flashStyles = match ($flashType) {
-            'error' => 'bg-rose-50 border-rose-200 text-rose-800',
-            'warning' => 'bg-amber-50 border-amber-200 text-amber-800',
-            'info'    => 'bg-blue-50 border-blue-200 text-blue-800',
-            default => 'bg-emerald-50 border-emerald-200 text-emerald-800',
+            'error' => 'bg-rose-50 border-rose-200 text-rose-900',
+            'warning' => 'bg-amber-50 border-amber-300 text-amber-950',
+            'info'    => 'bg-brand-soft border-brand/30 text-ink',
+            default => 'bg-emerald-50 border-emerald-200 text-emerald-950',
         };
       ?>
-      <div class="<?= $isError ? '' : 'aviso-temporal ' ?>max-w-6xl mx-auto w-full px-4 pt-6" role="status">
-        <div class="rounded-xl border p-4 font-semibold <?= $flashStyles ?>">
+      <div class="<?= $isError ? '' : 'aviso-temporal ' ?>max-w-6xl mx-auto w-full px-4 sm:px-6 pt-5" role="status">
+        <div class="rounded-lg border px-4 py-3 text-sm font-semibold <?= $flashStyles ?>">
           <?= e($flash['message']) ?>
         </div>
       </div>
