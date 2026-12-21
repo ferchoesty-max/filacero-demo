@@ -1,6 +1,10 @@
 <?php
 declare(strict_types=1);
 
+const LOGIN_INTENTOS_MAXIMOS = 5;
+const LOGIN_SEGUNDOS_BLOQUEO = 60;
+const DUMMY_PASSWORD_HASH = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi';
+
 function find_operador_por_usuario(string $usuario): ?array
 {
     $stmt = db()->prepare('SELECT * FROM operadores WHERE usuario = :usuario');
@@ -15,73 +19,147 @@ function find_operador(int $id): ?array
     return $stmt->fetch() ?: null;
 }
 
-function create_operador(string $nombre, string $usuario, string $password, string $rol, int $ventanilla): int
-{
+function create_operador(
+    string $nombre,
+    string $usuario,
+    string $password,
+    string $rol,
+    int $ventanilla,
+    bool $esDemo = false
+): int {
     if (!in_array($rol, ['operador', 'admin'], true)) {
         throw new InvalidArgumentException('Rol inválido.');
     }
-    $stmt = db()->prepare('INSERT INTO operadores(nombre, usuario, password_hash, rol, ventanilla, created_at)
-                           VALUES(:nombre, :usuario, :hash, :rol, :ventanilla, :created_at)');
-    $stmt->execute([
-        ':nombre' => $nombre,
-        ':usuario' => $usuario,
-        ':hash' => password_hash($password, PASSWORD_DEFAULT),
-        ':rol' => $rol,
-        ':ventanilla' => $ventanilla,
-        ':created_at' => now(),
-    ]);
-    return (int) db()->lastInsertId();
+    $stmt = db()->prepare(
+        'INSERT INTO operadores(nombre, usuario, password_hash, rol, ventanilla, activo, es_demo, created_at)
+         VALUES(:nombre, :usuario, :hash, :rol, :ventanilla, true, :es_demo, :created_at)
+         RETURNING id'
+    );
+    $stmt->bindValue(':nombre', $nombre, PDO::PARAM_STR);
+    $stmt->bindValue(':usuario', $usuario, PDO::PARAM_STR);
+    $stmt->bindValue(':hash', password_hash($password, PASSWORD_DEFAULT), PDO::PARAM_STR);
+    $stmt->bindValue(':rol', $rol, PDO::PARAM_STR);
+    $stmt->bindValue(':ventanilla', $ventanilla, PDO::PARAM_INT);
+    $stmt->bindValue(':es_demo', $esDemo, PDO::PARAM_BOOL);
+    $stmt->bindValue(':created_at', now(), PDO::PARAM_STR);
+    $stmt->execute();
+    return (int) $stmt->fetchColumn();
 }
 
 function verificar_credenciales(string $usuario, string $password): ?array
 {
     $operador = find_operador_por_usuario($usuario);
-    if ($operador === null || (int) $operador['activo'] !== 1) {
+    $hash = ($operador !== null && (bool) $operador['activo'])
+        ? (string) $operador['password_hash']
+        : DUMMY_PASSWORD_HASH;
+    $ok = password_verify($password, $hash);
+
+    if ($operador === null || !(bool) $operador['activo'] || (bool) $operador['es_demo'] || !$ok) {
         return null;
     }
-    return password_verify($password, (string) $operador['password_hash']) ? $operador : null;
+
+    return $operador;
 }
 
-const LOGIN_INTENTOS_MAXIMOS = 5;
-const LOGIN_SEGUNDOS_BLOQUEO = 60;
-
-function segundos_bloqueo_restantes(): int
+function normalizar_usuario_intento(string $usuario): string
 {
-    $hasta = (int) ($_SESSION['bloqueado_hasta'] ?? 0);
-    return max(0, $hasta - time());
+    return mb_strtolower(trim($usuario), 'UTF-8');
 }
 
-function login_bloqueado(): bool
+function segundos_bloqueo_restantes(string $usuario = '', string $ip = '0.0.0.0'): int
 {
-    return segundos_bloqueo_restantes() > 0;
+    $stmt = db()->prepare(
+        'SELECT GREATEST(0, CEIL(EXTRACT(EPOCH FROM (bloqueado_hasta - NOW()))))::int
+         FROM login_attempts
+         WHERE usuario = :usuario AND ip = :ip'
+    );
+    $stmt->execute([
+        ':usuario' => normalizar_usuario_intento($usuario),
+        ':ip' => $ip,
+    ]);
+    $val = $stmt->fetchColumn();
+    return $val === false ? 0 : max(0, (int) $val);
 }
 
-function registrar_intento_fallido(): void
+function login_bloqueado(string $usuario = '', string $ip = '0.0.0.0'): bool
 {
-    $intentos = (int) ($_SESSION['intentos_login'] ?? 0) + 1;
-    if ($intentos >= LOGIN_INTENTOS_MAXIMOS) {
-        $_SESSION['bloqueado_hasta'] = time() + LOGIN_SEGUNDOS_BLOQUEO;
-        $intentos = 0;
+    return segundos_bloqueo_restantes($usuario, $ip) > 0;
+}
+
+function registrar_intento_fallido(string $usuario = '', string $ip = '0.0.0.0'): void
+{
+    $stmt = db()->prepare(
+        "INSERT INTO login_attempts (usuario, ip, intentos, bloqueado_hasta, updated_at)
+         VALUES (:usuario, :ip, 1, NULL, NOW())
+         ON CONFLICT (usuario, ip) DO UPDATE
+         SET intentos = CASE
+                 WHEN login_attempts.bloqueado_hasta IS NOT NULL AND login_attempts.bloqueado_hasta > NOW()
+                     THEN login_attempts.intentos
+                 WHEN login_attempts.intentos + 1 >= :max_intentos THEN 0
+                 ELSE login_attempts.intentos + 1
+             END,
+             bloqueado_hasta = CASE
+                 WHEN login_attempts.bloqueado_hasta IS NOT NULL AND login_attempts.bloqueado_hasta > NOW()
+                     THEN login_attempts.bloqueado_hasta
+                 WHEN login_attempts.intentos + 1 >= :max_intentos2
+                     THEN NOW() + make_interval(secs => :bloqueo)
+                 ELSE NULL
+             END,
+             updated_at = NOW()"
+    );
+    $stmt->bindValue(':usuario', normalizar_usuario_intento($usuario), PDO::PARAM_STR);
+    $stmt->bindValue(':ip', $ip, PDO::PARAM_STR);
+    $stmt->bindValue(':max_intentos', LOGIN_INTENTOS_MAXIMOS, PDO::PARAM_INT);
+    $stmt->bindValue(':max_intentos2', LOGIN_INTENTOS_MAXIMOS, PDO::PARAM_INT);
+    $stmt->bindValue(':bloqueo', LOGIN_SEGUNDOS_BLOQUEO, PDO::PARAM_INT);
+    $stmt->execute();
+}
+
+function limpiar_intentos_login(string $usuario = '', string $ip = '0.0.0.0'): void
+{
+    $stmt = db()->prepare('DELETE FROM login_attempts WHERE usuario = :usuario AND ip = :ip');
+    $stmt->execute([
+        ':usuario' => normalizar_usuario_intento($usuario),
+        ':ip' => $ip,
+    ]);
+}
+
+function ensure_demo_operador(string $rol): array
+{
+    if (!in_array($rol, ['operador', 'admin'], true)) {
+        throw new InvalidArgumentException('Rol demo invalido.');
     }
-    $_SESSION['intentos_login'] = $intentos;
-}
+    $usuario = $rol === 'admin' ? 'demo_admin' : 'demo_operador';
+    $existente = find_operador_por_usuario($usuario);
+    if ($existente !== null) {
+        return $existente;
+    }
 
-function limpiar_intentos_login(): void
-{
-    unset($_SESSION['intentos_login'], $_SESSION['bloqueado_hasta']);
+    $nombre = $rol === 'admin' ? 'Admin Demo' : 'Operador Demo';
+    $ventanilla = $rol === 'admin' ? 1 : 2;
+    $randomPassword = bin2hex(random_bytes(32));
+    $id = create_operador($nombre, $usuario, $randomPassword, $rol, $ventanilla, true);
+    $creado = find_operador($id);
+    if ($creado === null) {
+        throw new RuntimeException('No se pudo crear la cuenta demo.');
+    }
+    return $creado;
 }
 
 function iniciar_sesion(array $operador): void
 {
-    session_regenerate_id(true);
-    limpiar_intentos_login();
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_regenerate_id(true);
+    }
     $_SESSION['operador'] = [
         'id' => (int) $operador['id'],
         'nombre' => (string) $operador['nombre'],
         'usuario' => (string) $operador['usuario'],
         'rol' => (string) $operador['rol'],
         'ventanilla' => (int) $operador['ventanilla'],
+        'es_demo' => (bool) ($operador['es_demo'] ?? false),
     ];
+    $_SESSION['_last_activity'] = time();
 }
 
 function cerrar_sesion(): void
@@ -91,7 +169,9 @@ function cerrar_sesion(): void
         $p = session_get_cookie_params();
         setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
     }
-    session_destroy();
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
 }
 
 function operador_actual(): ?array
@@ -115,22 +195,23 @@ function es_admin(): bool
     return $operador !== null && $operador['rol'] === 'admin';
 }
 
-function require_admin(): array
+function es_demo(): bool
 {
-    $operador = require_login();
-    if (es_admin()) {
-        return $operador;
-    }
+    $operador = operador_actual();
+    return $operador !== null && (bool) ($operador['es_demo'] ?? false);
+}
 
+function render_forbidden(string $titulo, string $mensaje): never
+{
     http_response_code(403);
-    $pageTitle = 'Acceso denegado';
+    $pageTitle = $titulo;
     require __DIR__ . '/views/header.php';
     ?>
     <main class="max-w-6xl mx-auto w-full px-4 py-8">
       <div class="max-w-md mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 p-8 text-center">
         <p class="text-6xl font-extrabold text-slate-300">403</p>
-        <h1 class="text-xl font-bold mt-2">No tienes permiso para entrar aquí</h1>
-        <p class="text-slate-500 mt-2">Sección solo disponible para administradores.</p>
+        <h1 class="text-xl font-bold mt-2"><?= e($titulo) ?></h1>
+        <p class="text-slate-500 mt-2"><?= e($mensaje) ?></p>
         <a
           href="panel.php"
           class="inline-block mt-6 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold px-4 py-2.5 rounded-xl transition">
@@ -141,4 +222,24 @@ function require_admin(): array
     <?php
     require __DIR__ . '/views/footer.php';
     exit;
+}
+
+function require_admin(): array
+{
+    $operador = require_login();
+    if (es_admin()) {
+        return $operador;
+    }
+
+    render_forbidden('No tienes permiso para entrar aquí', 'Sección solo disponible para administradores.');
+}
+
+function require_non_demo_admin(): array
+{
+    $operador = require_admin();
+    if (!es_demo()) {
+        return $operador;
+    }
+
+    render_forbidden('Acción restringida en modo demo', 'La cuenta de administrador demo es de solo lectura para cambios de catálogo o configuración.');
 }

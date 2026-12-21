@@ -4,6 +4,8 @@ declare(strict_types=1);
 $tz = getenv('APP_TZ') ?: 'America/Mexico_City';
 date_default_timezone_set($tz);
 
+ini_set('expose_php', '0');
+
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/session.php';
@@ -16,20 +18,32 @@ require_once __DIR__ . '/metricas.php';
 
 if (PHP_SAPI !== 'cli' && !headers_sent()) {
     header_remove('X-Powered-By');
-    header('X-Frame-Options: DENY');
+    foreach (security_headers_list(is_https_request()) as $name => $value) {
+        header($name . ': ' . $value);
+    }
 }
 
+const SESSION_IDLE_TIMEOUT = 1800;
+
 if (PHP_SAPI !== 'cli' && session_status() === PHP_SESSION_NONE) {
-    $isHttps = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
-    session_set_save_handler(new PgSessionHandler(db(), 1800), true);
+    ini_set('session.use_strict_mode', '1');
+    ini_set('session.use_only_cookies', '1');
+
+    session_set_save_handler(new PgSessionHandler(db(), SESSION_IDLE_TIMEOUT), true);
     session_name('FILACERO_SID');
     session_set_cookie_params([
         'lifetime' => 0,
         'path' => '/',
         'httponly' => true,
         'samesite' => 'Lax',
-        'secure' => $isHttps,
+        'secure' => is_https_request(),
     ]);
     session_start();
+
+    $last = (int) ($_SESSION['_last_activity'] ?? 0);
+    if ($last > 0 && (time() - $last) > SESSION_IDLE_TIMEOUT) {
+        $_SESSION = [];
+        session_regenerate_id(true);
+    }
+    $_SESSION['_last_activity'] = time();
 }

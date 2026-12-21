@@ -1,25 +1,17 @@
 <?php
 declare(strict_types=1);
 
-if (!class_exists('ReglaNegocioException')) {
-    class ReglaNegocioException extends RuntimeException {}
-}
-
-// Mapa de transiciones de estado permitidas. 
-// Los estados 'atendido' y 'cancelado' son estados finales y no tienen salida.
 const TRANSICIONES = [
     'pendiente'   => ['llamado', 'cancelado'],
     'llamado'     => ['en_atencion', 'cancelado'],
     'en_atencion' => ['atendido', 'cancelado'],
 ];
 
-// Verifica si un cambio de estado es válido según la máquina de estados.
 function transicion_permitida(string $actual, string $nuevo): bool
 {
     return isset(TRANSICIONES[$actual]) && in_array($nuevo, TRANSICIONES[$actual], true);
 }
 
-// Verifica si un operador tiene un turno activo (llamado o en atención) hoy.
 function turno_activo_de(int $operadorId): ?array
 {
     $sql = "SELECT t.*, s.nombre AS servicio_nombre, s.prefijo AS servicio_prefijo
@@ -28,7 +20,7 @@ function turno_activo_de(int $operadorId): ?array
             WHERE t.operador_id = :operador_id
               AND t.fecha = :hoy
               AND t.estado IN ('llamado', 'en_atencion')
-            ORDER BY t.llamado_en DESC
+            ORDER BY t.llamado_en DESC, t.id DESC
             LIMIT 1";
 
     $stmt = db()->prepare($sql);
@@ -41,16 +33,15 @@ function turno_activo_de(int $operadorId): ?array
     return $turno ?: null;
 }
 
-// Registra un cambio de estado en la bitácora de atenciones.
 function registrar_atencion(
     int $turnoId,
     int $operadorId,
-    ?string $anterior,
+    string $anterior,
     string $nuevo,
     ?string $nota = null
 ): void {
-    $sql = "INSERT INTO atenciones (turno_id, operador_id, estado_anterior, estado_nuevo, nota, creado_en)
-            VALUES (:turno_id, :operador_id, :anterior, :nuevo, :nota, :creado_en)";
+    $sql = 'INSERT INTO atenciones (turno_id, operador_id, estado_anterior, estado_nuevo, nota, creado_en)
+            VALUES (:turno_id, :operador_id, :anterior, :nuevo, :nota, :creado_en)';
 
     $stmt = db()->prepare($sql);
     $stmt->execute([
@@ -63,58 +54,58 @@ function registrar_atencion(
     ]);
 }
 
-// Toma el siguiente turno pendiente y lo asigna al operador y ventanilla especificados.
 function llamar_siguiente(int $operadorId, int $ventanilla, ?int $servicioId = null): ?array
 {
-    if (turno_activo_de($operadorId) !== null) {
-        throw new ReglaNegocioException('Ya tienes un turno activo en tu ventanilla. Termínalo o cancélalo antes de llamar otro.');
-    }
+    return with_transaction(function (PDO $pdo) use ($operadorId, $ventanilla, $servicioId): ?array {
+        // Lock the operator row so two concurrent calls by the same operator serialize.
+        $opLock = $pdo->prepare('SELECT id FROM operadores WHERE id = :id FOR UPDATE');
+        $opLock->execute([':id' => $operadorId]);
+        if ($opLock->fetchColumn() === false) {
+            throw new ReglaNegocioException('Operador no encontrado.');
+        }
 
-    $pdo = db();
-    $ahora = now();
+        if (turno_activo_de($operadorId) !== null) {
+            throw new ReglaNegocioException('Ya tienes un turno activo en tu ventanilla. Termínalo o cancélalo antes de llamar otro.');
+        }
 
-    $sqlSelect = "SELECT id FROM turnos
-                  WHERE fecha = :hoy AND estado = 'pendiente'";
-    $paramsSelect = [':hoy' => today()];
+        $sqlSelect = "SELECT id FROM turnos
+                      WHERE fecha = :hoy AND estado = 'pendiente'";
+        $paramsSelect = [':hoy' => today()];
 
-    if ($servicioId !== null) {
-        $sqlSelect .= " AND servicio_id = :servicio_id";
-        $paramsSelect[':servicio_id'] = $servicioId;
-    }
-    $sqlSelect .= " ORDER BY id ASC LIMIT 1";
+        if ($servicioId !== null) {
+            $sqlSelect .= ' AND servicio_id = :servicio_id';
+            $paramsSelect[':servicio_id'] = $servicioId;
+        }
+        $sqlSelect .= ' ORDER BY id ASC LIMIT 1 FOR UPDATE SKIP LOCKED';
 
-    $stmtSelect = $pdo->prepare($sqlSelect);
-    $stmtSelect->execute($paramsSelect);
-    $siguiente = $stmtSelect->fetch(PDO::FETCH_ASSOC);
+        $stmtSelect = $pdo->prepare($sqlSelect);
+        $stmtSelect->execute($paramsSelect);
+        $turnoId = $stmtSelect->fetchColumn();
 
-    if (!$siguiente) {
-        return null; 
-    }
+        if ($turnoId === false) {
+            return null;
+        }
 
-    $turnoId = (int) $siguiente['id'];
+        $turnoIdInt = (int) $turnoId;
+        $stmtUpdate = $pdo->prepare(
+            "UPDATE turnos
+             SET estado = 'llamado',
+                 operador_id = :operador_id,
+                 ventanilla = :ventanilla,
+                 llamado_en = :llamado_en
+             WHERE id = :id AND estado = 'pendiente'"
+        );
+        $stmtUpdate->execute([
+            ':operador_id' => $operadorId,
+            ':ventanilla'  => $ventanilla,
+            ':llamado_en'  => now(),
+            ':id'          => $turnoIdInt,
+        ]);
 
-    $stmtUpdate = $pdo->prepare(
-        "UPDATE turnos
-         SET estado = 'llamado',
-             operador_id = :operador_id,
-             ventanilla = :ventanilla,
-             llamado_en = :llamado_en
-         WHERE id = :id AND estado = 'pendiente'"
-    );
-    $stmtUpdate->execute([
-        ':operador_id' => $operadorId,
-        ':ventanilla'  => $ventanilla,
-        ':llamado_en'  => $ahora,
-        ':id'          => $turnoId,
-    ]);
+        registrar_atencion($turnoIdInt, $operadorId, 'pendiente', 'llamado');
 
-    if ($stmtUpdate->rowCount() !== 1) {
-        throw new ReglaNegocioException('El turno fue tomado por otro operador un instante antes. Intenta de nuevo.');
-    }
-
-    registrar_atencion($turnoId, $operadorId, 'pendiente', 'llamado');
-
-    return find_turno($turnoId);
+        return find_turno($turnoIdInt);
+    });
 }
 
 function validar_dueno_turno(array $turno, int $operadorId, string $nuevoEstado): void
@@ -137,73 +128,70 @@ function validar_dueno_turno(array $turno, int $operadorId, string $nuevoEstado)
     throw new ReglaNegocioException($mensaje);
 }
 
-// Cambia el estado de un turno validando existencia, transiciones permitidas y concurrencia.
 function cambiar_estado(int $turnoId, string $nuevoEstado, int $operadorId, ?string $motivo = null): array
 {
-    $turno = find_turno($turnoId);
+    return with_transaction(function (PDO $pdo) use ($turnoId, $nuevoEstado, $operadorId, $motivo): array {
+        $lock = $pdo->prepare('SELECT * FROM turnos WHERE id = :id FOR UPDATE');
+        $lock->execute([':id' => $turnoId]);
+        $turno = $lock->fetch(PDO::FETCH_ASSOC);
 
-    if ($turno === null) {
-        throw new ReglaNegocioException('El turno no existe');
-    }
+        if ($turno === false) {
+            throw new ReglaNegocioException('El turno no existe');
+        }
 
-    validar_dueno_turno($turno, $operadorId, $nuevoEstado);
+        validar_dueno_turno($turno, $operadorId, $nuevoEstado);
 
-    $estadoActual = (string) $turno['estado'];
+        $estadoActual = (string) $turno['estado'];
+        if (!transicion_permitida($estadoActual, $nuevoEstado)) {
+            throw new ReglaNegocioException("Transición no permitida: no se puede pasar de '$estadoActual' a '$nuevoEstado'.");
+        }
 
-    if (!transicion_permitida($estadoActual, $nuevoEstado)) {
-        throw new ReglaNegocioException("Transición no permitida: no se puede pasar de '$estadoActual' a '$nuevoEstado'.");
-    }
-
-    $motivoLimpio = null;
-    if ($nuevoEstado === 'cancelado' && $motivo !== null) {
-        $recortado = trim($motivo);
-        if ($recortado !== '') {
-            if (function_exists('mb_substr')) {
-                $motivoLimpio = mb_substr($recortado, 0, 120, 'UTF-8');
-            } else {
-                $motivoLimpio = preg_replace('/\A(.{0,120}).*\z/us', '$1', $recortado) ?? substr($recortado, 0, 120);
+        $motivoLimpio = null;
+        if ($nuevoEstado === 'cancelado' && $motivo !== null) {
+            $recortado = trim($motivo);
+            if ($recortado !== '') {
+                $motivoLimpio = truncate_utf8($recortado, 120);
             }
         }
-    }
 
-    $ahora = now();
-    $camposExtra = '';
-    $params = [
-        ':nuevo_estado'  => $nuevoEstado,
-        ':id'            => $turnoId,
-        ':estado_actual' => $estadoActual,
-    ];
+        $ahora = now();
+        $camposExtra = '';
+        $params = [
+            ':nuevo_estado'  => $nuevoEstado,
+            ':id'            => $turnoId,
+            ':estado_actual' => $estadoActual,
+        ];
 
-    // Dependiendo del nuevo estado, se actualizan los campos de tiempo correspondientes.
-    if ($nuevoEstado === 'en_atencion') {
-        $camposExtra = ', atencion_en = :momento';
-        $params[':momento'] = $ahora;
-    } elseif ($nuevoEstado === 'atendido') {
-        $camposExtra = ', cerrado_en = :momento';
-        $params[':momento'] = $ahora;
-    } elseif ($nuevoEstado === 'cancelado') {
-        $camposExtra = ', cerrado_en = :momento, motivo_cancelacion = :motivo';
-        $params[':momento'] = $ahora;
-        $params[':motivo']  = $motivoLimpio;
-    }
+        if ($nuevoEstado === 'en_atencion') {
+            $camposExtra = ', atencion_en = :momento';
+            $params[':momento'] = $ahora;
+        } elseif ($nuevoEstado === 'atendido') {
+            $camposExtra = ', cerrado_en = :momento';
+            $params[':momento'] = $ahora;
+        } elseif ($nuevoEstado === 'cancelado') {
+            $camposExtra = ', cerrado_en = :momento, motivo_cancelacion = :motivo';
+            $params[':momento'] = $ahora;
+            $params[':motivo']  = $motivoLimpio;
+        }
 
-    $sql = "UPDATE turnos
-            SET estado = :nuevo_estado{$camposExtra}
-            WHERE id = :id AND estado = :estado_actual";
+        $stmt = $pdo->prepare(
+            "UPDATE turnos
+             SET estado = :nuevo_estado{$camposExtra}
+             WHERE id = :id AND estado = :estado_actual"
+        );
+        $stmt->execute($params);
 
-    $stmt = db()->prepare($sql);
-    $stmt->execute($params);
+        if ($stmt->rowCount() !== 1) {
+            throw new ReglaNegocioException('No se pudo actualizar el turno porque su estado cambió recientemente.');
+        }
 
-    if ($stmt->rowCount() !== 1) {
-        throw new ReglaNegocioException('No se pudo actualizar el turno porque su estado cambió recientemente.');
-    }
+        registrar_atencion($turnoId, $operadorId, $estadoActual, $nuevoEstado, $motivoLimpio);
 
-    registrar_atencion($turnoId, $operadorId, $estadoActual, $nuevoEstado, $motivoLimpio);
+        $actualizado = find_turno($turnoId);
+        if ($actualizado === null) {
+            throw new RuntimeException('No se pudo recuperar el turno actualizado.');
+        }
 
-    $actualizado = find_turno($turnoId);
-    if ($actualizado === null) {
-        throw new RuntimeException('No se pudo recuperar el turno actualizado.');
-    }
-
-    return $actualizado;
+        return $actualizado;
+    });
 }

@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-
 function fecha_valida(string $fecha): bool
 {
     $dt = DateTime::createFromFormat('!Y-m-d', $fecha);
@@ -14,10 +13,10 @@ function metricas_del_dia(string $fecha): array
 
     $stmt = $pdo->prepare(
         "SELECT COUNT(*) AS emitidos,
-                COALESCE(SUM(estado = 'pendiente'), 0) AS en_espera,
-                COALESCE(SUM(estado IN ('llamado', 'en_atencion')), 0) AS en_curso,
-                COALESCE(SUM(estado = 'atendido'), 0) AS atendidos,
-                COALESCE(SUM(estado = 'cancelado'), 0) AS cancelados
+                COUNT(*) FILTER (WHERE estado = 'pendiente') AS en_espera,
+                COUNT(*) FILTER (WHERE estado IN ('llamado', 'en_atencion')) AS en_curso,
+                COUNT(*) FILTER (WHERE estado = 'atendido') AS atendidos,
+                COUNT(*) FILTER (WHERE estado = 'cancelado') AS cancelados
            FROM turnos
           WHERE fecha = :fecha"
     );
@@ -25,15 +24,15 @@ function metricas_del_dia(string $fecha): array
     $conteos = $stmt->fetch(PDO::FETCH_ASSOC);
 
     $stmt = $pdo->prepare(
-        "SELECT AVG(strftime('%s', llamado_en) - strftime('%s', creado_en))
+        'SELECT AVG(EXTRACT(EPOCH FROM (llamado_en - creado_en)))
            FROM turnos
-          WHERE fecha = :fecha AND llamado_en IS NOT NULL"
+          WHERE fecha = :fecha AND llamado_en IS NOT NULL'
     );
     $stmt->execute([':fecha' => $fecha]);
     $espera = $stmt->fetchColumn();
 
     $stmt = $pdo->prepare(
-        "SELECT AVG(strftime('%s', cerrado_en) - strftime('%s', atencion_en))
+        "SELECT AVG(EXTRACT(EPOCH FROM (cerrado_en - atencion_en)))
            FROM turnos
           WHERE fecha = :fecha AND estado = 'atendido'
             AND atencion_en IS NOT NULL AND cerrado_en IS NOT NULL"

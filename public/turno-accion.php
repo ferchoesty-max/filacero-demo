@@ -53,6 +53,7 @@ try {
 } catch (ReglaNegocioException $e) {
     set_flash($e->getMessage(), 'error');
 } catch (Throwable $e) {
+    error_log('turno-accion error: ' . $e->getMessage());
     set_flash('Ocurrió un error inesperado al procesar el turno.', 'error');
 }
 

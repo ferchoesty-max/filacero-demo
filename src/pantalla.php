@@ -1,7 +1,6 @@
 <?php
 declare(strict_types=1);
 
-
 function turnos_en_ventanilla(): array
 {
     $stmt = db()->prepare(
@@ -18,7 +17,6 @@ function turnos_en_ventanilla(): array
     return $stmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
-
 function espera_por_servicio(): array
 {
     $stmt = db()->prepare(
@@ -29,7 +27,7 @@ function espera_por_servicio(): array
                   ON t.servicio_id = s.id
                  AND t.fecha = :fecha
                  AND t.estado = 'pendiente'
-          WHERE s.activo = 1
+          WHERE s.activo = true
           GROUP BY s.id
           ORDER BY s.nombre"
     );
@@ -43,7 +41,6 @@ function espera_por_servicio(): array
 
     return $filas;
 }
-
 
 function estado_pantalla(): array
 {

@@ -5,6 +5,11 @@ require dirname(__DIR__) . '/src/bootstrap.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     ensure_post_csrf();
+    $bucket = 'kiosco:' . client_ip() . ':' . substr(hash('sha256', session_id()), 0, 16);
+    if (!check_rate_limit($bucket, 5, 60)) {
+        set_flash('Demasiados turnos solicitados en un minuto. Espera un momento antes de pedir otro.', 'error');
+        redirect('index.php');
+    }
     try {
         $turno = emitir_turno(input_id($_POST, 'servicio_id'));
         redirect('ticket.php?id=' . $turno['id']);

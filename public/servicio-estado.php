@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../src/bootstrap.php';
 
-require_admin();
+require_non_demo_admin();
 ensure_post_csrf();
 
 $volver = ['pagina' => max(1, input_id($_POST, 'pagina'))];

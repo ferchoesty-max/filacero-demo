@@ -10,12 +10,15 @@ function emitir_turno(int $servicioId, ?string $momento = null): array
     $creadoEn = date('Y-m-d H:i:s', $ts);
     $fecha = date('Y-m-d', $ts);
 
-    return with_write_lock(function (PDO $pdo) use ($servicioId, $fecha, $creadoEn): array {
+    return with_transaction(function (PDO $pdo) use ($servicioId, $fecha, $creadoEn): array {
+        $lock = $pdo->prepare('SELECT pg_advisory_xact_lock(hashtext(:key))');
+        $lock->execute([':key' => 'folio:' . $servicioId . ':' . $fecha]);
+
         $servicio = find_servicio($servicioId);
         if ($servicio === null) {
             throw new ReglaNegocioException('El servicio no existe.');
         }
-        if ((int) $servicio['activo'] !== 1) {
+        if (!(bool) $servicio['activo']) {
             throw new ReglaNegocioException('Ese servicio no está disponible en este momento.');
         }
 
@@ -36,11 +39,12 @@ function emitir_turno(int $servicioId, ?string $momento = null): array
             $usado->execute([':fecha' => $fecha, ':folio' => $folio]);
         }
 
-        $stmt = $pdo->prepare(
+        $insert = $pdo->prepare(
             'INSERT INTO turnos(servicio_id, fecha, consecutivo, folio, estado, creado_en)
-             VALUES(:servicio_id, :fecha, :consecutivo, :folio, :estado, :creado_en)'
+             VALUES(:servicio_id, :fecha, :consecutivo, :folio, :estado, :creado_en)
+             RETURNING id'
         );
-        $stmt->execute([
+        $insert->execute([
             ':servicio_id' => $servicioId,
             ':fecha'       => $fecha,
             ':consecutivo' => $consecutivo,
@@ -49,7 +53,7 @@ function emitir_turno(int $servicioId, ?string $momento = null): array
             ':creado_en'   => $creadoEn,
         ]);
 
-        $turno = find_turno((int) $pdo->lastInsertId());
+        $turno = find_turno((int) $insert->fetchColumn());
         if ($turno === null) {
             throw new RuntimeException('No se pudo recuperar el turno emitido.');
         }
@@ -105,11 +109,11 @@ function cola_pendiente(?int $servicioId = null): array
     $params = [':fecha' => today()];
 
     if ($servicioId !== null) {
-        $sql .= " AND t.servicio_id = :servicio_id";
+        $sql .= ' AND t.servicio_id = :servicio_id';
         $params[':servicio_id'] = $servicioId;
     }
 
-    $sql .= " ORDER BY t.id ASC";
+    $sql .= ' ORDER BY t.id ASC';
 
     $stmt = db()->prepare($sql);
     $stmt->execute($params);

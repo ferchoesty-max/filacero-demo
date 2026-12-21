@@ -117,17 +117,6 @@ function with_transaction(callable $bloque): mixed
 }
 
 /**
- * Compatibility alias while callers transition to with_transaction().
- * @template T
- * @param callable(PDO): T $bloque
- * @return T
- */
-function with_write_lock(callable $bloque): mixed
-{
-    return with_transaction($bloque);
-}
-
-/**
  * @return list<string>
  */
 function run_migrations(PDO $pdo, ?string $dir = null): array
