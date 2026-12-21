@@ -48,7 +48,7 @@ Entregar el producto completo **FilaCero v1.0.0** con todas las funciones del MV
    ```bash
    php -S 127.0.0.1:8000 -t public
    ```
-6. Abrir `http://127.0.0.1:8000` (usuarios demo en [`README.md`](../../README.md): `admin / Admin2026!`, `operador2 / Operador2026!`, `operador3 / Operador2026!`).
+6. Abrir `http://127.0.0.1:8000` (en la edición actual se entra desde los botones demo de un clic en `login.php`, sin contraseñas en el repositorio).
 7. Ejecutar las pruebas automáticas sin alterar la base demo:
    ```bash
    php tests/smoke.php

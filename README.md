@@ -1,138 +1,102 @@
 # FilaCero
 
-Sistema web de gestión de turnos para ventanillas y módulos de atención escolar (Proyecto 08 · Aplicaciones de Internet · UG DICIS 2026).
+Sistema web de gestión de turnos para ventanillas y módulos de atención escolar (edición portafolio de la práctica final de Aplicaciones de Internet, UG DICIS).
 
-## Problema y objetivo
+## Qué resuelve
 
-En ventanillas de atención o asesorías, los visitantes suelen amontonarse porque no saben a quién le toca ni cuántas personas faltan. **FilaCero** ordena la atención mediante cuatro vistas principales:
+En ventanillas de atención o asesorías, la gente suele amontonarse porque no sabe a quién le toca ni cuántas personas faltan. **FilaCero** ordena la fila en cuatro vistas principales:
 
-1. **Kiosco y ticket** (`index.php`, `ticket.php`): el visitante elige un servicio activo (con confirmación y estado vacío cuando no hay servicios), recibe un folio consecutivo por día y servicio (`ASE-001`, `CON-001`, etc.), consulta cuántas personas hay antes en la fila y ve a qué ventanilla pasar cuando lo llaman.
-2. **Panel del operador** (`panel.php`): cola de turnos pendientes en orden de llegada, filtro opcional por servicio, gestión de máquina de estados (`pendiente` -> `llamado` -> `en_atencion` -> `atendido` o `cancelado`), motivo de cancelación y aviso cuando la cola está vacía.
-3. **Pantalla pública de sala** (`pantalla.php`): turno actual en grande, turnos en ventanilla y espera por servicio, actualizada automáticamente cada 3 s vía `pantalla-estado.php`, con aviso de reconexión si se pierde el servidor y campana opcional con Web Audio.
-4. **Catálogo de servicios y métricas** (`servicios.php`, `metricas.php`): alta, edición y activación/desactivación de servicios y tablero de métricas diarias (emitidos, en espera, atendidos, cancelados, tiempos promedio y motivos de cancelación) exclusivos para el administrador.
+1. **Kiosco y ticket** (`index.php`, `ticket.php`): el visitante elige un servicio activo, recibe un folio consecutivo por día y servicio (`ASE-001`, `CON-001`, etc.), consulta cuántas personas hay antes y ve a qué ventanilla pasar cuando lo llaman.
+2. **Panel del operador** (`panel.php`): cola de turnos pendientes en orden de llegada, filtro por servicio y máquina de estados (`pendiente` -> `llamado` -> `en_atencion` -> `atendido` o `cancelado`) con motivo de cancelación y bitácora en `atenciones`.
+3. **Pantalla pública de sala** (`pantalla.php`): turno actual, turnos en ventanilla y espera por servicio. Usa sondeo HTTP cada 3 s contra `pantalla-estado.php` (JSON estructurado renderizado con `createElement` y `textContent`, sin `innerHTML`).
+4. **Catálogo de servicios y métricas** (`servicios.php`, `metricas.php`): consulta y gestión de servicios y tablero diario (emitidos, en espera, atendidos, cancelados, tiempos promedio y motivos de cancelación).
 
-## Alcance y limitaciones
+## Arquitectura y stack
 
-- **MVP incluido (`v1.0.0`):** catálogo de servicios, emisión segura de folios sin duplicados, panel con máquina de estados y bitácora en `atenciones`, pantalla pública en vivo, bloqueo por intentos fallidos, métricas por fecha y suite de pruebas automáticas y manuales.
-- **Limitaciones conocidas:**
-  - La interfaz carga **Tailwind CSS 4** y **Google Fonts (`Plus Jakarta Sans`)** desde CDN; sin acceso a internet la aplicación sigue operando en HTML semántico sin estilos externos.
-  - La base de datos es **SQLite local** pensada para una sola instancia de servidor.
-  - El historial de intentos fallidos de login vive en la sesión del navegador (`$_SESSION`), y la pantalla de sala usa sondeo HTTP (polling) en lugar de WebSockets.
-  - Fuera de alcance: impresora física de tickets, SMS, notificaciones push y edición de operadores. **No usa API externa porque la ficha no la requiere.**
+- **Backend:** PHP 8.3+ (probado en PHP 8.5) con PDO PostgreSQL (`pdo_pgsql`).
+- **Base de datos:** PostgreSQL (Neon en la nube en Vercel, `postgres:17-alpine` en local y CI). Migraciones SQL versionadas en `database/migrations/` con runner idempotente en `scripts/migrate.php`.
+- **Sesiones:** almacenadas en PostgreSQL (`php_sessions`) con `PgSessionHandler` (`SessionHandlerInterface`), compatible con ejecución serverless.
+- **Hosting:** Vercel (`vercel-php@0.9.0`, región `iad1`) con controlador frontal en `api/index.php` y allowlist explícita de rutas. `/health` valida la conexión a base de datos sin exponer datos internos.
+- **Pruebas y CI:** PHPUnit 11, PHPStan nivel 5, `php -l` y `tests/smoke.php` en GitHub Actions contra PostgreSQL 17.
 
-## Tecnologías
+*(Nota: el diseño todavía carga Tailwind 4 y Plus Jakarta Sans por CDN; la compilación local de estilos y las mejoras visuales quedan para la siguiente fase.)*
 
-- **Backend:** PHP 8.1+ puro con SQLite (`pdo_sqlite`)
-- **Frontend:** HTML5, Tailwind CSS 4 (Play CDN), Google Fonts (`Plus Jakarta Sans`) y JavaScript nativo
-- **Control de versiones:** Git + GitHub (`master`, `develop`, `release/1.0.0` y ramas `feature/*`)
+## Cómo correrlo en local con Docker
 
-## Requisitos y arranque rápido (desde cero)
+No necesitas instalar PHP ni Composer en tu equipo.
 
-1. **Verificar PHP 8.1+ y la extensión `pdo_sqlite`:**
+1. Copia el archivo de variables de ejemplo:
    ```bash
-   php -v
-   php -m
+   cp .env.example .env
    ```
-   *(En Windows, si falta `pdo_sqlite`, abre el `php.ini` que indica `php --ini` y quita el `;` a `extension=pdo_sqlite` y `extension=sqlite3`. Si Windows bloquea `php.exe`, usa WSL anteponiendo `wsl` a cada comando.)*
-
-2. **Clonar el repositorio:**
+2. Levanta PostgreSQL y la aplicación:
    ```bash
-   git clone https://github.com/ferchoesty-max/filacero.git
-   cd filacero
+   docker compose up --build
    ```
-   No requiere archivo `.env`, llaves secretas ni configuración adicional.
-
-3. **Inicializar la base de datos local** (crea `storage/filacero.sqlite` con los 4 servicios iniciales y 3 usuarios demo; agrega `--demo` para sembrar también 6 turnos de ejemplo):
+   El contenedor aplica las migraciones, siembra los servicios iniciales y abre la app en `http://127.0.0.1:8080`.
+3. Para cargar turnos de muestra y cuentas demo (sin contraseña conocida):
    ```bash
-   php scripts/init-db.php --demo
+   docker compose exec app php scripts/seed.php --demo-data
    ```
-   *(Para reiniciar la base desde cero en cualquier momento, elimina `storage/filacero.sqlite` y vuelve a ejecutar `php scripts/init-db.php --demo`.)*
+4. Para crear una cuenta administrativa real, define `FILACERO_ADMIN_USER` y `FILACERO_ADMIN_PASSWORD` (mínimo 12 caracteres) en tu entorno antes de ejecutar `php scripts/seed.php`.
 
-4. **Iniciar el servidor local de desarrollo:**
-   ```bash
-   php -S 127.0.0.1:8000 -t public
-   ```
-
-5. **Abrir en el navegador:**
-   - Kiosco: `http://127.0.0.1:8000/`
-   - Pantalla pública: `http://127.0.0.1:8000/pantalla.php`
-   - Acceso de operadores: `http://127.0.0.1:8000/login.php`
-
-## Usuarios demo
-
-`php scripts/init-db.php` crea estos usuarios **ficticios** para probar el acceso en `login.php`. Las contraseñas se guardan únicamente como hash (`password_hash`), nunca en texto plano.
-
-| Usuario | Contraseña | Rol | Ventanilla |
-|---|---|---|---|
-| `admin` | `Admin2026!` | admin | 1 |
-| `operador2` | `Operador2026!` | operador | 2 |
-| `operador3` | `Operador2026!` | operador | 3 |
-
-> ⚠️ Son solo para desarrollo local. En un despliegue real deben cambiarse las contraseñas o crearse usuarios nuevos.
-
-## Seguridad
-
-- **SQL Injection:** todas las consultas con entrada de usuario o parámetros utilizan sentencias preparadas (`PDO::prepare()`).
-- **XSS:** toda salida dinámica en HTML pasa por `e()` (`htmlspecialchars` con `ENT_QUOTES | ENT_SUBSTITUTE`) y las actualizaciones DOM en `pantalla.js` usan `textContent` en lugar de `innerHTML`.
-- **CSRF y clickjacking:** todo formulario `POST` incluye `csrf_field()` y valida el token con `ensure_post_csrf()` (devuelve `403` si falla); `src/bootstrap.php` envía `X-Frame-Options: DENY`.
-- **Autenticación y sesiones:** `password_hash()` / `password_verify()`, regeneración de ID con `session_regenerate_id(true)`, cookie `HttpOnly` + `SameSite=Lax`, cierre de sesión solo por `POST` y bloqueo de 60 segundos tras 5 intentos fallidos.
-- **Control de acceso y base protegida:** `require_login()` para operadores, `require_admin()` (`403`) para catálogo de servicios y métricas, validación de dueño de turno en `cambiar_estado()`, y `storage/filacero.sqlite` fuera de `public/` e ignorada en `.gitignore`.
-
-## Pruebas e incidencias
-
-Para verificar toda la lógica de negocio sin alterar `storage/filacero.sqlite`, ejecuta la suite automática sobre una base SQLite temporal (`FILACERO_DB_PATH`):
+### Comandos útiles
 
 ```bash
-php tests/smoke.php
+# Correr migraciones
+docker compose exec app php scripts/migrate.php
+
+# Correr pruebas PHPUnit (contra un Postgres de pruebas)
+docker compose exec app vendor/bin/phpunit --testdox
+
+# Correr análisis estático y sintaxis
+docker compose exec app composer lint
+docker compose exec app composer analyse
 ```
 
-La suite ejecuta **16 pruebas automáticas** (`T-01` a `T-16`, salida `16/16 pruebas OK`). El detalle de las pruebas automáticas y de las **8 pruebas manuales** (5 negativas con capturas de evidencia) está en [`docs/pruebas.md`](docs/pruebas.md), y el registro de defectos detectados y corregidos en [`docs/incidencias.md`](docs/incidencias.md).
+## Variables de entorno
+
+| Variable | Uso |
+|---|---|
+| `DATABASE_URL` | Cadena de conexión PostgreSQL con pooler y SSL para la aplicación |
+| `DATABASE_URL_UNPOOLED` | Conexión directa opcional para correr `scripts/migrate.php` |
+| `APP_TZ` | Zona horaria (por defecto `America/Mexico_City`) |
+| `FILACERO_ADMIN_USER` | Usuario opcional para crear el administrador real desde `scripts/seed.php` |
+| `FILACERO_ADMIN_PASSWORD` | Contraseña opcional del administrador real (mínimo 12 caracteres) |
+
+Para hosts `*.neon.tech`, `src/db.php` agrega `options=endpoint=<id>` al DSN cuando `libpq` no envía SNI automáticamente.
+
+## Acceso demo sin contraseñas
+
+En `login.php` hay dos botones de un clic (**Probar como operador** y **Probar como admin**) que pasan por `POST /demo-login.php` con CSRF y rate limit en PostgreSQL. Las cuentas demo se crean con marca `es_demo = true` y contraseña aleatoria generada en tiempo de ejecución que nadie conoce. El administrador demo puede revisar el panel, el catálogo y las métricas, pero el servidor bloquea con `403` cualquier cambio en servicios o configuración.
+
+## Seguridad aplicada
+
+- **SQL parametrizado:** todas las consultas dinámicas usan `PDO::prepare()` con `ATTR_EMULATE_PREPARES => false`.
+- **Concurrencia atómica:** emisión de folios con `pg_advisory_xact_lock`, `llamar_siguiente()` bloquea la fila del operador y usa `SELECT ... FOR UPDATE SKIP LOCKED`, y `cambiar_estado()` corre dentro de transacción con `FOR UPDATE`.
+- **Bloqueo de login persistente:** intentos fallidos guardados en `login_attempts` por usuario e IP (5 fallos bloquean 60 s incluso si se borran cookies), además de `password_verify()` contra un hash falso cuando el usuario no existe.
+- **Rate limit en kiosco y demo:** contador persistente en `rate_limits` (5 turnos/min por sesión e IP en kiosco; 10 intentos/min por IP en acceso demo).
+- **Sesiones y cabeceras:** `session.use_strict_mode=1`, `session.use_only_cookies=1`, cookie `HttpOnly`, `SameSite=Lax`, `Secure` detectando `X-Forwarded-Proto`, caducidad por inactividad (30 min), CSP, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`, HSTS bajo HTTPS y `expose_php=0`.
+- **CSRF y errores:** `csrf_field()` / `ensure_post_csrf()` en todos los `POST` y registro de errores inesperados con `error_log()`.
+- **XSS:** escape con `e()` en vistas PHP y construcción de DOM en `pantalla.js` con `createElement` y `textContent`.
 
 ## Estructura del proyecto
 
 ```text
-filacero/
-├── database/schema.sql              # Definición de tablas, índices, UNIQUE y CHECK
-├── scripts/init-db.php              # Inicialización de SQLite y datos semilla (--demo)
-├── storage/                         # Base local filacero.sqlite (ignorada por Git)
-├── src/
-│   ├── atencion.php                 # Máquina de estados, permisos de turno y bitácora
-│   ├── auth.php                     # Registro, login, bloqueo 60 s y roles
-│   ├── bootstrap.php                # Zona horaria, sesión, X-Frame-Options y carga de módulos
-│   ├── db.php                       # Conexión PDO SQLite y candado with_write_lock()
-│   ├── functions.php                # e(), CSRF, flash, fechas y ReglaNegocioException
-│   ├── metricas.php                 # Métricas diarias con julianday() y validación de fecha
-│   ├── pantalla.php                 # Consultas de turnos en ventanilla y espera por servicio
-│   ├── servicios.php                # Validación y CRUD del catálogo de servicios
-│   ├── turnos.php                   # Emisión atómica de folios, cola y posición en fila
-│   └── views/                       # Header, footer, estado-badge y formulario de servicio
-├── public/
-│   ├── assets/js/                   # app.js (confirmaciones) y pantalla.js (polling + sonido)
-│   ├── index.php                    # Kiosco de servicios
-│   ├── ticket.php                   # Ticket del visitante con posición y ventanilla
-│   ├── pantalla.php                 # Pantalla pública de sala
-│   ├── pantalla-estado.php          # Endpoint JSON de solo lectura para la pantalla
-│   ├── login.php / logout.php       # Acceso y salida de operadores
-│   ├── panel.php / turno-accion.php # Panel de atención del operador y acciones POST
-│   ├── servicios.php / servicio-editar.php / servicio-estado.php
-│   └── metricas.php                 # Tablero de métricas diarias (solo admin)
-├── tests/smoke.php                  # Suite automática (16/16) sobre SQLite temporal
-└── docs/
-    ├── historias-usuario.md         # 15 historias de usuario y criterios de aceptación
-    ├── modelo-datos.md              # Diagrama ER, tablas y contratos de funciones
-    ├── estados-y-numeracion.md      # Diagrama de estados Mermaid y reglas de folios
-    ├── pruebas.md                   # Matriz de 16 pruebas automáticas + 8 manuales
-    ├── incidencias.md               # Auditoría de seguridad y registro de defectos
-    ├── bocetos/                     # Capturas responsivas y evidencias de pruebas
-    └── entregas/                    # Reportes de revisión (revision-1.md, revision-3.md)
+filacero-demo/
+├── api/index.php                  # Controlador frontal para Vercel con allowlist
+├── database/migrations/           # Migraciones SQL versionadas para PostgreSQL
+├── scripts/
+│   ├── migrate.php                # Runner idempotente de migraciones
+│   └── seed.php                   # Servicios iniciales, turnos de muestra y admin por env
+├── src/                           # Lógica de negocio, PDO, sesiones en BD y vistas
+├── public/                        # Kiosco, ticket, pantalla, panel, admin, demo-login y health
+├── tests/                         # PHPUnit (BD, seguridad, concurrencia, HTTP) y smoke.php
+├── .github/workflows/ci.yml       # Lint, PHPStan, migraciones, PHPUnit y smoke en Postgres
+├── Dockerfile / compose.yaml      # Entorno local con PHP 8.5 y PostgreSQL 17
+└── vercel.json                    # Configuración Vercel (iad1, vercel-php@0.9.0)
 ```
 
-## Integrantes
+## Créditos
 
-| Integrante | Usuario GitHub | Módulo principal |
-|---|---|---|
-| Daniel Tolentino | `@ferchoesty-max` | Base, datos, pruebas y release (`HU-01`, `HU-10`, `HU-15`) |
-| Carmen Pérez | `@Jose-UG` | Acceso, permisos y catálogo de servicios (`HU-02`, `HU-06`, `HU-11`) |
-| Emilio Puente | `@EP59` | Kiosco, folios y posición en fila (`HU-03`, `HU-07`, `HU-12`) |
-| Ana Monroy | `@AnaMonLOp` | Panel del operador y máquina de estados (`HU-04`, `HU-08`, `HU-13`) |
-| David Moreno | `@DYeho` | Pantalla pública y métricas del día (`HU-05`, `HU-09`, `HU-14`) |
+Este repositorio parte del proyecto escolar original de equipo en **Aplicaciones de Internet (UG Campus Salamanca, DICIS)**: [`ferchoesty-max/filacero`](https://github.com/ferchoesty-max/filacero), conservando el historial de commits y la autoría de sus integrantes (`@Jose-UG`, `@ferchoesty-max`, `@EP59`, `@AnnMonLO`, `@DYeho` y `@AnaMonLOp`). La edición portafolio añade la migración a PostgreSQL (Neon), sesiones en BD, endurecimiento de seguridad, acceso demo sin contraseñas, suite PHPUnit, análisis estático con PHPStan y CI en GitHub Actions.
