@@ -159,19 +159,22 @@ require __DIR__ . '/../src/views/header.php';
             <table class="w-full text-left border-collapse">
               <thead>
                 <tr class="border-b border-line text-xs font-bold uppercase tracking-wider text-muted">
-                  <th class="py-3 px-2">Folio</th>
+                  <th class="py-3 px-2 whitespace-nowrap">Folio</th>
                   <th class="py-3 px-2">Servicio</th>
-                  <th class="py-3 px-2">Hora</th>
-                  <th class="py-3 px-2 text-right">Estado</th>
+                  <th class="py-3 px-2 hidden sm:table-cell whitespace-nowrap">Hora</th>
+                  <th class="py-3 px-2 text-right whitespace-nowrap">Estado</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-line text-sm">
                 <?php foreach ($cola as $turno): ?>
                   <tr class="hover:bg-canvas/70 transition">
-                    <td class="py-3 px-2 font-extrabold text-ink tabular-nums"><?= e($turno['folio']) ?></td>
-                    <td class="py-3 px-2 text-ink"><?= e($turno['servicio_nombre']) ?></td>
-                    <td class="py-3 px-2 text-muted tabular-nums"><?= e(hora($turno['creado_en'])) ?></td>
-                    <td class="py-3 px-2 text-right">
+                    <td class="py-3 px-2 font-extrabold text-ink tabular-nums whitespace-nowrap"><?= e($turno['folio']) ?></td>
+                    <td class="py-3 px-2 text-ink">
+                      <span><?= e($turno['servicio_nombre']) ?></span>
+                      <span class="block sm:hidden text-xs text-muted tabular-nums mt-0.5"><?= e(hora($turno['creado_en'])) ?></span>
+                    </td>
+                    <td class="py-3 px-2 text-muted tabular-nums hidden sm:table-cell whitespace-nowrap"><?= e(hora($turno['creado_en'])) ?></td>
+                    <td class="py-3 px-2 text-right whitespace-nowrap">
                       <?php
                       $estado = $turno['estado'];
                       require __DIR__ . '/../src/views/estado-badge.php';
