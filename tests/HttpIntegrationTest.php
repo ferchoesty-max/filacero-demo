@@ -143,6 +143,25 @@ final class HttpIntegrationTest extends TestCase
             'descripcion' => 'No permitido en demo',
         ], $cookie);
         $this->assertSame(403, $create['status']);
+
+        $csv = $this->http('GET', '/metricas-csv.php', null, $cookie);
+        $this->assertSame(200, $csv['status']);
+        $this->assertStringContainsString('text/csv', $csv['headers']['content-type'] ?? '');
+        $this->assertStringContainsString('folio,servicio,estado', $csv['body']);
+    }
+
+    public function testTicketRejectsSequentialIdAndAcceptsTrackingToken(): void
+    {
+        $servicios = all_servicios(true);
+        $turno = emitir_turno((int) $servicios[0]['id']);
+
+        $byId = $this->http('GET', '/ticket.php?id=' . $turno['id']);
+        $this->assertSame(404, $byId['status']);
+
+        $byToken = $this->http('GET', '/ticket.php?t=' . $turno['tracking_token']);
+        $this->assertSame(200, $byToken['status']);
+        $this->assertStringContainsString((string) $turno['folio'], $byToken['body']);
+        $this->assertStringContainsString('data:image/svg+xml;base64,', $byToken['body']);
     }
 
     private function extractCsrf(string $html): string

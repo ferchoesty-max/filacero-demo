@@ -6,9 +6,15 @@ date_default_timezone_set($tz);
 
 ini_set('expose_php', '0');
 
+$autoload = dirname(__DIR__) . '/vendor/autoload.php';
+if (is_file($autoload)) {
+    require_once $autoload;
+}
+
 require_once __DIR__ . '/functions.php';
 require_once __DIR__ . '/db.php';
 require_once __DIR__ . '/session.php';
+require_once __DIR__ . '/qr.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/servicios.php';
 require_once __DIR__ . '/pantalla.php';

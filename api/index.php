@@ -28,6 +28,8 @@ $allowed = [
     'servicio-estado.php' => 'servicio-estado.php',
     'metricas' => 'metricas.php',
     'metricas.php' => 'metricas.php',
+    'metricas-csv' => 'metricas-csv.php',
+    'metricas-csv.php' => 'metricas-csv.php',
     'health' => 'health.php',
     'health.php' => 'health.php',
 ];
